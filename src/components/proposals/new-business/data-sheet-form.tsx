@@ -676,7 +676,6 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
     (option2 ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
     (option1 ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
     (existingLines ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
-    renewal,
   );
 
   return (

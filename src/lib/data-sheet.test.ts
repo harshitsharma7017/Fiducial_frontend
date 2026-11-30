@@ -331,11 +331,27 @@ describe('Burglary basis and covers (C-3, C-6)', () => {
   it('adds Option 2 from the contents lines given a second figure only', () => {
     // D1: the building (1000) is not part of the contents; FFF + STOCKS = 50.
     const at = location({ FFF: '10', STOCKS: '40' }, '1000');
-    expect(contentsOptions([at], [])).toEqual({ proposed1: '50', proposed2: null });
+    expect(contentsOptions([at], [])).toEqual({ existing: null, proposed1: '50', proposed2: null });
     expect(contentsOptions([at], [{ group: 'STOCKS', amount: '70' }])).toEqual({
+      existing: null,
       proposed1: '50',
       proposed2: '70',
     });
+  });
+
+  it('applies the new-business Burglary rule to renewals: typed Option 1 per line, else the locations', () => {
+    // Building 1000 (not contents); Plinth & Foundation 5 stays in; FFF 10 + STOCKS 40.
+    const at = location({ PLINTH_FOUNDATION: '5', FFF: '10', STOCKS: '40' }, '1000');
+    const typed = (lines: Partial<Record<'BUILDING' | 'STOCKS', string>>) =>
+      Object.entries(lines).map(([group, amount]) => ({ group: group as 'STOCKS', amount }));
+    // Nothing typed: the same as new business.
+    expect(contentsOptions([at], [], typed({})).proposed1).toBe('55');
+    // A typed line replaces its locations' items: 5 + 10 + 80.
+    expect(contentsOptions([at], [], typed({ STOCKS: '80' })).proposed1).toBe('95');
+    // A typed Building line cannot be split: its civil-structure items still count.
+    expect(contentsOptions([at], [], typed({ BUILDING: '2000', STOCKS: '80' })).proposed1).toBe(
+      '95',
+    );
   });
 
   it('changes or clears one cover’s answer', () => {

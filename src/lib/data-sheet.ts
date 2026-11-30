@@ -159,18 +159,48 @@ export function fireLinesContents(
 }
 
 /**
- * The Fire contents Burglary covers with a basis (C-3, D3 Option A): Option 1 is Total Fire minus
- * buildings (i.e. all Fire items, civil-structure items included). Option 2 adds the Fire lines'
- * second figures when given (null when none is); buildings carry no Option 2.
- * For renewal/roll-on, Option 1 comes from the typed fireOption1 (null when untyped), and
- * Existing comes from the typed/copied existing non-building lines.
+ * Burglary's Option 1 contents, one rule for every case type (D3 Option A): each Fire line's
+ * Option 1 without the buildings. A line takes its typed Option 1 (renewal and roll-on) when one
+ * is entered, otherwise its locations' items, as the Fire line itself does. The Building line's
+ * typed figure cannot be split into buildings and civil-structure items, so the Building line
+ * always contributes its locations' civil-structure items. With nothing typed this is exactly
+ * `contentsTotal`. Mirrors the backend `contentsTotals`.
+ */
+function contentsOption1(
+  locations: readonly LocationFigures[],
+  option1: readonly { group: FireGroup; amount: string | null }[] | undefined,
+): Rupees {
+  const typed = new Map(
+    (option1 ?? [])
+      .filter((line) => line.group !== 'BUILDING' && WHOLE_RUPEES.test(text(line.amount)))
+      .map((line) => [line.group, BigInt(text(line.amount)) * 100n]),
+  );
+  const paise = FIRE_GROUPS.reduce(
+    (total, group) =>
+      total +
+      (typed.get(group) ??
+        totalPaise(
+          locations.flatMap((location) =>
+            location.fire.filter((item) => ITEM_BY_KEY.get(item.key)?.group === group),
+          ),
+        )),
+    0n,
+  );
+  return paiseToRupees(paise);
+}
+
+/**
+ * The Fire contents Burglary covers with a basis (C-3, D3 Option A), by the same rule for new
+ * business, renewal and roll-on: Option 1 is Total Fire minus buildings (civil-structure items
+ * stay in), using a line's typed Option 1 where one is entered (see `contentsOption1`). Option 2
+ * adds the Fire lines' second figures when given (null when none is); buildings carry no Option 2.
+ * Existing (renewal and roll-on) comes from the typed or copied existing non-building lines.
  */
 export function contentsOptions(
   locations: readonly LocationFigures[],
   option2: readonly { group: FireGroup; amount: string | null }[],
   option1?: readonly { group: FireGroup; amount: string | null }[],
   existingLines?: readonly { group: FireGroup; amount: string | null }[],
-  renewal = false,
 ): { existing: Rupees | null; proposed1: Rupees | null; proposed2: Rupees | null } {
   // Option 2 is entered per Fire line, not per item: the Building line's Option 2 is one typed
   // figure for the whole building line (buildings included) and cannot be split into a
@@ -180,11 +210,9 @@ export function contentsOptions(
     .filter((line) => line.group !== 'BUILDING')
     .map((line) => text(line.amount))
     .filter((value) => WHOLE_RUPEES.test(value));
-  const existing = fireLinesContents(existingLines);
-  const proposed1 = renewal ? fireLinesContents(option1) : contentsTotal(locations);
   return {
-    existing,
-    proposed1,
+    existing: fireLinesContents(existingLines),
+    proposed1: contentsOption1(locations, option1),
     proposed2: seconds.length > 0 ? add(seconds) : null,
   };
 }
@@ -440,13 +468,11 @@ export function toDataSheetRequest(values: DataSheetInput): DataSheetInput {
     values.existing && (values.existing.insurer !== null || hasExistingFigures(values))
       ? values.existing
       : null;
-  const isRenewal = Boolean(values.existing);
   const contents = contentsOptions(
     values.locations,
     values.fireOption2,
     values.fireOption1,
     values.existing?.fireLines,
-    isRenewal,
   );
   return {
     ...values,
