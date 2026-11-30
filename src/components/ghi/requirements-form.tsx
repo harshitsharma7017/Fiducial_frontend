@@ -25,8 +25,6 @@ import {
   GHI_PARENT_COVER_LABELS,
   GHI_ROOM_RENT_KINDS,
   GHI_ROOM_RENT_KIND_LABELS,
-  GHI_WAIVERS,
-  GHI_WAIVER_LABELS,
   GhiCaseRecordSchema,
   GhiRequirementsInputSchema,
   type GhiCaseRecord,
@@ -34,15 +32,14 @@ import {
   type GhiRequirementsInput,
 } from '@/shared';
 import { EbAddonsField } from '@/components/eb/eb-addons-field';
+import { BenefitsCard } from './benefits-card';
 import { Field } from './case-actions';
-import { YesNo } from './ghi-ui';
 import {
   AgeLimits,
   ClaimsTable,
   QuoteOptions,
   SumInsuredOptions,
   numberValue,
-  type RequirementsForm as RequirementsFormApi,
 } from './requirements-parts';
 import { CompanyDetailsExcel } from './company-details-excel';
 
@@ -86,9 +83,8 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
           : 'Complete: the census and RFQ come next.',
     }),
   );
-  const [parents, maternity, roomRentKind] = [
+  const [parents, roomRentKind] = [
     useWatch({ control: form.control, name: 'familyDefinition.parents' }),
-    useWatch({ control: form.control, name: 'maternity.covered' }),
     useWatch({ control: form.control, name: 'roomRent.kind' }),
   ];
   const errors = form.formState.errors;
@@ -305,64 +301,7 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Benefits and waivers</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-5 sm:grid-cols-2">
-          <YesNo
-            label="Maternity covered"
-            disabled={disabled}
-            value={maternity ?? null}
-            onChange={(value) => form.setValue('maternity.covered', value, { shouldDirty: true })}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            {text('maternity.normalLimit', 'Normal delivery limit (₹)', {
-              inputMode: 'numeric',
-              disabled: disabled || maternity !== true,
-            })}
-            {text('maternity.cesareanLimit', 'Caesarean limit (₹)', {
-              inputMode: 'numeric',
-              disabled: disabled || maternity !== true,
-            })}
-          </div>
-          <YesNo
-            label="New-born baby covered from day 1"
-            disabled={disabled}
-            value={useWatch({ control: form.control, name: 'maternity.newbornCovered' }) ?? null}
-            onChange={(value) =>
-              form.setValue('maternity.newbornCovered', value, { shouldDirty: true })
-            }
-          />
-          <YesNo
-            label="9-month maternity waiting period waived"
-            disabled={disabled}
-            value={useWatch({ control: form.control, name: 'maternity.nineMonthWaiver' }) ?? null}
-            onChange={(value) =>
-              form.setValue('maternity.nineMonthWaiver', value, { shouldDirty: true })
-            }
-          />
-          <YesNo
-            label="Pre-existing diseases covered"
-            disabled={disabled}
-            value={useWatch({ control: form.control, name: 'preExistingDiseases.covered' }) ?? null}
-            onChange={(value) =>
-              form.setValue('preExistingDiseases.covered', value, { shouldDirty: true })
-            }
-          />
-          {text('preExistingDiseases.note', 'Pre-existing diseases: note')}
-          {GHI_WAIVERS.map((waiver) => (
-            <WaiverField key={waiver} form={form} waiver={waiver} disabled={disabled} />
-          ))}
-          {errors.maternity ? (
-            <p className="text-xs text-destructive sm:col-span-2">
-              {[errors.maternity.normalLimit?.message, errors.maternity.cesareanLimit?.message]
-                .filter(Boolean)
-                .join(' ')}
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <BenefitsCard form={form} disabled={disabled} />
 
       <Card>
         <CardHeader>
@@ -460,7 +399,7 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
           <AgeLimits form={form} disabled={disabled} />
           <Field
             label="Add-on covers"
-            hint="From the Employee Benefits list of the Add-on Covers master."
+            hint="Tick from the Add-on Covers master, or add the case’s own."
           >
             <Controller
               control={form.control}
@@ -512,25 +451,5 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
         </div>
       ) : null}
     </form>
-  );
-}
-
-function WaiverField({
-  form,
-  waiver,
-  disabled,
-}: {
-  form: RequirementsFormApi;
-  waiver: (typeof GHI_WAIVERS)[number];
-  disabled: boolean;
-}) {
-  const value = useWatch({ control: form.control, name: `waivers.${waiver}` });
-  return (
-    <YesNo
-      label={GHI_WAIVER_LABELS[waiver]}
-      disabled={disabled}
-      value={value ?? null}
-      onChange={(next) => form.setValue(`waivers.${waiver}`, next, { shouldDirty: true })}
-    />
   );
 }

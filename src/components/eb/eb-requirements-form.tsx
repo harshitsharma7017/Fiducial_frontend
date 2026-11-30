@@ -659,7 +659,7 @@ export function EbRequirementsForm({ record }: { record: EbCaseRecord }) {
         <CardHeader>
           <CardTitle>Add-on covers</CardTitle>
           <CardDescription>
-            From the Employee Benefits list of the Add-on Covers master.
+            Tick from the Add-on Covers master, or add the case’s own. All print on the documents.
           </CardDescription>
         </CardHeader>
         <CardContent>
