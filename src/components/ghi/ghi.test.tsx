@@ -145,6 +145,53 @@ describe('RequirementsForm', { timeout: 20_000 }, () => {
     expect(init?.method).toBe('PUT');
   });
 
+  it('removes and restores standard benefits, and adds the case’s own benefits and add-ons', async () => {
+    let body: Record<string, unknown> | null = null;
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method !== 'PUT') return Promise.resolve(json({ items: [] }));
+      body = JSON.parse(init.body as string) as Record<string, unknown>;
+      return Promise.resolve(json(ghiCase({ requirementsRevision: 2 })));
+    });
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    // Remove two standard ones, then restore one of them.
+    await user.click(screen.getByRole('button', { name: 'Remove Maternity covered' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Remove 30-day initial waiting period waived' }),
+    );
+    expect(screen.queryByRole('group', { name: 'Maternity covered' })).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Restore 30-day initial waiting period waived' }),
+    );
+    expect(
+      screen.getByRole('group', { name: '30-day initial waiting period waived' }),
+    ).toBeInTheDocument();
+    // Two of the case's own benefits, shown like the standard ones; one removed again.
+    const addBenefit = screen.getByLabelText('Add a benefit or waiver of the case’s own');
+    await user.type(addBenefit, 'Lasik covered{Enter}');
+    await user.type(addBenefit, 'Dental{Enter}');
+    expect(screen.getByRole('group', { name: 'Lasik covered' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Dental' }));
+    expect(screen.queryByRole('group', { name: 'Dental' })).not.toBeInTheDocument();
+    // A name already taken is refused.
+    await user.type(addBenefit, 'First-year exclusions waived{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('There is already a benefit named');
+    await user.clear(addBenefit);
+    // An add-on cover of the case's own: ticked in the same list; unticking removes it.
+    const addAddon = await screen.findByLabelText('Add an add-on cover of the case’s own');
+    await user.type(addAddon, 'Gym membership{Enter}');
+    await user.type(addAddon, 'Spa{Enter}');
+    expect(screen.getByRole('checkbox', { name: /Gym membership/ })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: /Spa/ }));
+    expect(screen.queryByRole('checkbox', { name: /Spa/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({
+      removedBenefits: ['maternity'],
+      customBenefits: [{ name: 'Lasik covered', answer: true, note: null }],
+      addons: ['Gym membership'],
+    });
+  });
+
   it('is read-only once the RFQ has gone out, or for those who cannot edit', () => {
     renderWithQuery(<RequirementsForm record={ghiCase({ locked: true })} />);
     expect(screen.getByText('The Data Sheet is locked')).toBeInTheDocument();
