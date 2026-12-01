@@ -130,6 +130,7 @@ export function qcr(overrides: Partial<GhiQcr> = {}): GhiQcr {
         recommended: false,
         deviations: 1,
         missing: 0,
+        lifeRates: null,
         options: [
           {
             option: 1,
@@ -154,6 +155,7 @@ export function qcr(overrides: Partial<GhiQcr> = {}): GhiQcr {
         recommended: true,
         deviations: 0,
         missing: 1,
+        lifeRates: null,
         options: [
           {
             option: 1,
