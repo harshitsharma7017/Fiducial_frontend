@@ -36,6 +36,8 @@ import {
 import { Field } from './case-actions';
 import { rupees, ConfirmDialog, FilePicker, inr } from './ghi-ui';
 import { TermsFields } from './terms-fields';
+import { LifeRatesField } from './life-rates-field';
+import type { LifeRatesDraft } from '@/lib/life-rates';
 
 /** The RFQ's terms as quote terms, for an insurer that quotes exactly as asked. */
 export function termsFromRequirements(requirements: GhiRequirements): GhiQuoteTermsInput {
@@ -242,6 +244,12 @@ function QuoteRow({
       ) : quote.status === 'FINAL' ? (
         <p className="text-sm text-success">Matches the RFQ.</p>
       ) : null}
+      {quote.lifeRates ? (
+        <p className="text-sm text-muted-foreground">
+          Rates for addition/deletion of lives: {quote.lifeRates.rows.length} sums insured ×{' '}
+          {quote.lifeRates.ageBands.length} age bands
+        </p>
+      ) : null}
       {quote.otherTerms ? (
         <p className="text-sm text-muted-foreground">{quote.otherTerms}</p>
       ) : null}
@@ -285,6 +293,18 @@ function QuoteDialog({
     ),
   );
   const [terms, setTerms] = useState<GhiQuoteTermsInput>(start?.terms ?? emptyGhiQuoteTerms());
+  const [lifeRates, setLifeRates] = useState<LifeRatesDraft | null>(() =>
+    start?.lifeRates
+      ? {
+          ageBands: [...start.lifeRates.ageBands],
+          rows: start.lifeRates.rows.map((row) => ({
+            sumInsured: row.sumInsured,
+            rates: row.rates.map((rate) => rate ?? ''),
+          })),
+          note: start.lifeRates.note ?? '',
+        }
+      : null,
+  );
   const [otherTerms, setOtherTerms] = useState(start?.otherTerms ?? '');
   const [validUntil, setValidUntil] = useState(start?.validUntil ?? '');
   const [reason, setReason] = useState(draft?.reason ?? '');
@@ -299,6 +319,7 @@ function QuoteDialog({
         basePremium,
         optionPremiums,
         terms,
+        lifeRates,
         otherTerms,
         validUntil,
         reason,
@@ -389,6 +410,7 @@ function QuoteDialog({
             </div>
           </div>
           <TermsFields value={terms} onChange={setTerms} />
+          <LifeRatesField value={lifeRates} onChange={setLifeRates} />
           <Field label="Other terms offered">
             <Textarea
               rows={3}
