@@ -45,12 +45,28 @@ import {
   type CreateClientRequest,
 } from '@/shared';
 
-function toFormValues(client: Client | undefined): DefaultValues<CreateClientFormValues> {
+/** Values a new client starts with, for example as read from a QCR. */
+export interface ClientPrefill {
+  name?: string | null;
+  gstin?: string | null;
+  line1?: string | null;
+}
+
+function toFormValues(
+  client: Client | undefined,
+  prefill: ClientPrefill = {},
+): DefaultValues<CreateClientFormValues> {
   if (!client) {
     return {
-      name: '',
-      gstin: '',
-      address: { line1: '', line2: '', city: '', state: undefined, pincode: '' },
+      name: prefill.name ?? '',
+      gstin: prefill.gstin ?? '',
+      address: {
+        line1: prefill.line1?.slice(0, 200) ?? '',
+        line2: '',
+        city: '',
+        state: undefined,
+        pincode: '',
+      },
       contacts: [],
       natureOfBusiness: '',
       occupancyCode: '',
@@ -89,12 +105,20 @@ function GstinHint({ value }: { value: string }) {
   );
 }
 
-function ClientForm({ client, onSaved }: { client?: Client; onSaved: (saved: Client) => void }) {
+function ClientForm({
+  client,
+  prefill,
+  onSaved,
+}: {
+  client?: Client;
+  prefill?: ClientPrefill;
+  onSaved: (saved: Client) => void;
+}) {
   const queryClient = useQueryClient();
   const [generalError, setGeneralError] = useState<unknown>(null);
   const form = useForm<CreateClientFormValues, unknown, CreateClientRequest>({
     resolver: zodResolver(CreateClientRequestSchema),
-    defaultValues: toFormValues(client),
+    defaultValues: toFormValues(client, prefill),
     mode: 'onTouched',
   });
   const gstin = useWatch({ control: form.control, name: 'gstin' }) ?? '';
@@ -222,7 +246,19 @@ function ClientForm({ client, onSaved }: { client?: Client; onSaved: (saved: Cli
 }
 
 /** Creates a client (then opens its page) or edits one, in a side sheet. */
-export function ClientFormSheet({ client, trigger }: { client?: Client; trigger: ReactNode }) {
+export function ClientFormSheet({
+  client,
+  trigger,
+  prefill,
+  onCreated,
+}: {
+  client?: Client;
+  trigger: ReactNode;
+  /** A new client's starting values. */
+  prefill?: ClientPrefill;
+  /** Called with a new client instead of opening its page. */
+  onCreated?: (client: Client) => void;
+}) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -241,9 +277,12 @@ export function ClientFormSheet({ client, trigger }: { client?: Client; trigger:
         {/* The sheet unmounts its content once closed, so each opening starts from the saved values. */}
         <ClientForm
           client={client}
+          prefill={prefill}
           onSaved={(saved) => {
             setOpen(false);
-            if (!client) router.push(`/masters/clients/${saved.id}`);
+            if (client) return;
+            if (onCreated) onCreated(saved);
+            else router.push(`/masters/clients/${saved.id}`);
           }}
         />
       </SheetContent>
