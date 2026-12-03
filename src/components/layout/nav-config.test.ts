@@ -45,8 +45,10 @@ const MASTERS_WITH_IMPORT = MASTERS.toSpliced(
   0,
   'Import data',
 );
+// QCR import needs a create permission of some line: Admins and Relationship Managers.
 const CLIENT_OWNER = [
   ...OVERVIEW,
+  'QCR import',
   ...MASTERS_WITH_IMPORT,
   ...WORKFLOW,
   ...BENEFITS,

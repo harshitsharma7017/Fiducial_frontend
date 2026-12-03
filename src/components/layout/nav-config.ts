@@ -80,6 +80,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // One entry for every proposal; the page switches between new and existing (renewals).
       // Property, Fire and Burglary; Employee Benefits has its own group below.
       { label: 'Proposals', href: '/proposals', icon: FileText, permission: 'property.view' },
+      {
+        // Last year's QCR read by OCR and made this year's renewal of its line.
+        label: 'QCR import',
+        href: '/qcr-import',
+        icon: FileUp,
+        permission: ['property.create', 'gmc.create', 'gpa.create', 'gtli.create', 'wc.create'],
+      },
     ],
   },
   {
