@@ -13,7 +13,7 @@ import {
   type GhiBenefit,
 } from '@/shared';
 import { Field } from './case-actions';
-import { YesNo } from './ghi-ui';
+import { BenefitAnswer } from './ghi-ui';
 import type { RequirementsForm as RequirementsFormApi } from './requirements-parts';
 
 /**
@@ -109,7 +109,7 @@ export function BenefitsCard({ form, disabled }: { form: RequirementsFormApi; di
           {removable(
             'maternity',
             <div className="grid gap-3 sm:grid-cols-2">
-              <YesNo
+              <BenefitAnswer
                 label={GHI_BENEFIT_LABELS.maternity}
                 disabled={disabled}
                 value={maternity ?? null}
@@ -277,7 +277,7 @@ function MaternityAnswer({
 }) {
   const value = useWatch({ control: form.control, name: `maternity.${benefit}` });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS[benefit]}
       disabled={disabled}
       value={value ?? null}
@@ -289,7 +289,7 @@ function MaternityAnswer({
 function PreExisting({ form, disabled }: { form: RequirementsFormApi; disabled: boolean }) {
   const value = useWatch({ control: form.control, name: 'preExistingDiseases.covered' });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS.preExistingDiseases}
       disabled={disabled}
       value={value ?? null}
@@ -309,7 +309,7 @@ function Waiver({
 }) {
   const value = useWatch({ control: form.control, name: `waivers.${waiver}` });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS[waiver]}
       disabled={disabled}
       value={value ?? null}
@@ -331,7 +331,7 @@ function OwnAnswer({
 }) {
   const value = useWatch({ control: form.control, name: `customBenefits.${index}.answer` });
   return (
-    <YesNo
+    <BenefitAnswer
       label={label}
       disabled={disabled}
       value={value ?? null}

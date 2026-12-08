@@ -27,6 +27,7 @@ import {
   formatIndianNumber,
   ghiStageLabel,
   type EbProduct,
+  type GhiBenefitAnswer,
   type GhiCaseType,
   type GhiFilePurpose,
   type GhiStage,
@@ -301,6 +302,49 @@ export function YesNo({
     { value: true, text: 'Yes' },
     { value: false, text: 'No' },
     { value: null, text: 'Not stated' },
+  ];
+  return (
+    <fieldset className="grid gap-1" disabled={disabled}>
+      <legend className="text-sm">{label}</legend>
+      <div className="flex flex-wrap gap-3">
+        {options.map((option) => (
+          <label key={option.text} className="flex items-center gap-1.5 text-sm">
+            <input
+              type="radio"
+              name={name}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="size-4 accent-[var(--primary)]"
+            />
+            {option.text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * A benefit or waiver on the Data Sheet: Yes, No, Waived off or Not opted (blank). Waived off is
+ * asked of the insurers as yes.
+ */
+export function BenefitAnswer({
+  label,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  value: GhiBenefitAnswer;
+  onChange: (value: GhiBenefitAnswer) => void;
+  disabled?: boolean;
+}) {
+  const name = useId();
+  const options: Array<{ value: GhiBenefitAnswer; text: string }> = [
+    { value: true, text: 'Yes' },
+    { value: false, text: 'No' },
+    { value: 'WAIVED_OFF', text: 'Waived off' },
+    { value: null, text: 'Not opted' },
   ];
   return (
     <fieldset className="grid gap-1" disabled={disabled}>

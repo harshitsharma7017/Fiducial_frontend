@@ -32,6 +32,7 @@ import {
   type GhiQuote,
   type GhiQuoteTermsInput,
   type GhiRequirements,
+  benefitAsked,
 } from '@/shared';
 import { Field } from './case-actions';
 import { rupees, ConfirmDialog, FilePicker, inr } from './ghi-ui';
@@ -44,10 +45,21 @@ export function termsFromRequirements(requirements: GhiRequirements): GhiQuoteTe
   return {
     coverageType: requirements.coverageType,
     roomRent: requirements.roomRent,
-    maternity: requirements.maternity,
-    preExistingCovered: requirements.preExistingDiseases.covered,
+    // As asked of the insurers: waived off is yes, not opted is not stated.
+    maternity: {
+      ...requirements.maternity,
+      covered: benefitAsked(requirements.maternity.covered),
+      newbornCovered: benefitAsked(requirements.maternity.newbornCovered),
+      nineMonthWaiver: benefitAsked(requirements.maternity.nineMonthWaiver),
+    },
+    preExistingCovered: benefitAsked(requirements.preExistingDiseases.covered),
     parentsCoPayPercent: requirements.parentsCoPayPercent,
-    waivers: requirements.waivers,
+    waivers: {
+      initialWaitingPeriod: benefitAsked(requirements.waivers.initialWaitingPeriod),
+      firstYearExclusions: benefitAsked(requirements.waivers.firstYearExclusions),
+      twoYearExclusions: benefitAsked(requirements.waivers.twoYearExclusions),
+      preExistingWaitingPeriod: benefitAsked(requirements.waivers.preExistingWaitingPeriod),
+    },
     waitingPeriods: {
       initialDays: requirements.waivers.initialWaitingPeriod ? 0 : null,
       specificDiseasesMonths: requirements.waivers.twoYearExclusions ? 0 : null,
@@ -229,21 +241,6 @@ function QuoteRow({
         ) : null}
       </div>
       {quote.reason ? <p className="text-sm">Revised: {quote.reason}</p> : null}
-      {quote.deviations.length > 0 ? (
-        <ul className="grid gap-0.5 text-sm" aria-label={`Deviations of v${quote.version}`}>
-          {quote.deviations.map((deviation) => (
-            <li
-              key={deviation.field}
-              className={deviation.kind === 'DEVIATION' ? 'text-destructive' : 'text-warning'}
-            >
-              {deviation.kind === 'DEVIATION' ? 'Deviation' : 'Missing'} — {deviation.label}: asked{' '}
-              {deviation.requested}, offered {deviation.offered ?? 'not stated'}
-            </li>
-          ))}
-        </ul>
-      ) : quote.status === 'FINAL' ? (
-        <p className="text-sm text-success">Matches the RFQ.</p>
-      ) : null}
       {quote.lifeRates ? (
         <p className="text-sm text-muted-foreground">
           Rates for addition/deletion of lives: {quote.lifeRates.rows.length} sums insured ×{' '}

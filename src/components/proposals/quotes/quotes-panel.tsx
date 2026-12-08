@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { CircleAlert, FilePlus2, History, Paperclip, PencilLine } from 'lucide-react';
+import { FilePlus2, History, Paperclip, PencilLine } from 'lucide-react';
 import { useState } from 'react';
 import { InsurerStatusBadge } from '@/components/proposals/badges';
 import { ErrorState, LoadingState } from '@/components/states';
@@ -195,22 +195,6 @@ function QuoteSummary({ record, quote }: { record: ProposalRecord; quote: QuoteV
         {quote.validUntil ? ` · Valid until ${formatDate(quote.validUntil)}` : ''}
         {quote.capacityPercent ? ` · Capacity ${quote.capacityPercent}%` : ''}
       </p>
-      {quote.deviations.length > 0 ? (
-        <div className="grid gap-1 rounded-md border border-warning/30 bg-warning-soft px-3 py-2">
-          <p className="flex items-center gap-1.5 text-xs font-medium">
-            <CircleAlert aria-hidden="true" className="size-3.5" />
-            {quote.deviations.length} {quote.deviations.length === 1 ? 'deviation' : 'deviations'}{' '}
-            from the RFQ
-          </p>
-          <ul className="list-disc pl-5 text-xs">
-            {quote.deviations.map((deviation) => (
-              <li key={deviation}>{deviation}</li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="text-xs text-success">As the RFQ asked.</p>
-      )}
       <ul className="flex flex-wrap gap-2" aria-label="The insurer’s mail or PDF">
         {quote.attachments.map((attachment) => (
           <li key={attachment.id}>

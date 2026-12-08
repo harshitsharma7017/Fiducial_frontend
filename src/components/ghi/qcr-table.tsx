@@ -8,27 +8,12 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import type { GhiComparison, GhiQcr } from '@/shared';
+import type { GhiQcr } from '@/shared';
 import { rupees, inr } from './ghi-ui';
-
-const KIND_TEXT: Record<GhiComparison, string | null> = {
-  MATCH: null,
-  NOT_ASKED: null,
-  BETTER: 'Better',
-  DEVIATION: 'Deviation',
-  MISSING: 'Missing',
-};
-const KIND_CLASS: Record<GhiComparison, string> = {
-  MATCH: '',
-  NOT_ASKED: 'text-muted-foreground',
-  BETTER: 'text-success',
-  DEVIATION: 'bg-destructive-soft/50 text-destructive',
-  MISSING: 'bg-warning-soft/50 text-warning',
-};
 
 /**
  * The QCR side by side (G6): what the RFQ asked for, then each insurer's premium and terms. The
- * lowest total is marked; deviations and missing information are flagged in words, not only colour.
+ * lowest total is marked; the terms are shown as offered.
  */
 export function QcrTable({ qcr }: { qcr: GhiQcr }) {
   return (
@@ -47,9 +32,6 @@ export function QcrTable({ qcr }: { qcr: GhiQcr }) {
               <TableHead key={column.quoteId} className="min-w-44 align-top">
                 <span className="grid gap-1 py-1">
                   <span>{column.insurerName}</span>
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Quote v{column.quoteVersion}
-                  </span>
                   <span className="flex flex-wrap gap-1">
                     {column.lowest ? <Badge variant="success">Lowest total</Badge> : null}
                     {column.recommended ? <Badge variant="default">Recommended</Badge> : null}
@@ -115,27 +97,10 @@ export function QcrTable({ qcr }: { qcr: GhiQcr }) {
               <TableCell>{row.label}</TableCell>
               <TableCell className="text-muted-foreground">{row.requested}</TableCell>
               {row.values.map((value, index) => (
-                <TableCell
-                  key={qcr.columns[index]?.quoteId ?? index}
-                  className={KIND_CLASS[value.kind]}
-                >
-                  {value.text}
-                  {KIND_TEXT[value.kind] ? (
-                    <span className="ml-1 text-xs font-medium">({KIND_TEXT[value.kind]})</span>
-                  ) : null}
-                </TableCell>
+                <TableCell key={qcr.columns[index]?.quoteId ?? index}>{value.text}</TableCell>
               ))}
             </TableRow>
           ))}
-          <TableRow className="font-medium">
-            <TableCell>Deviations / missing</TableCell>
-            <TableCell />
-            {qcr.columns.map((column) => (
-              <TableCell key={column.quoteId} className="tabular">
-                {column.deviations} / {column.missing}
-              </TableCell>
-            ))}
-          </TableRow>
         </TableBody>
       </Table>
     </div>

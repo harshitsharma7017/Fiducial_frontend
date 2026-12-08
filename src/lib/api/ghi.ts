@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { toast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api-client';
 import {
+  ClaimsImportSchema,
   CompanyDetailsImportSchema,
   GhiCaseListResponseSchema,
   GhiCaseRecordSchema,
@@ -198,6 +199,15 @@ export function importCompanyDetails(caseId: string, file: File, product: EbProd
     `${caseApi(product, caseId)}/company-details?fileName=${encodeURIComponent(file.name)}`,
     { method: 'POST', body: file, schema: CompanyDetailsImportSchema },
   );
+}
+
+/** Reads the previous years' premium and claims from the workbook (GMC); nothing is saved. */
+export function importClaims(caseId: string, file: File) {
+  return apiFetch(`${caseApi('GMC', caseId)}/claims/import`, {
+    method: 'POST',
+    body: file,
+    schema: ClaimsImportSchema,
+  });
 }
 
 /** A case file's download link through the proxy. */

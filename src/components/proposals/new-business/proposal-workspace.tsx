@@ -13,7 +13,6 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { ClientApprovalPanel } from '@/components/proposals/client-approval/client-approval-panel';
 import { CloudDocumentsCard } from '@/components/proposals/cloud/cloud-documents';
 import { CoverageConfirmationPanel } from '@/components/proposals/coverage-confirmation/coverage-confirmation-panel';
 import { PlacementSlipPanel } from '@/components/proposals/placement-slip/placement-slip-panel';
@@ -24,14 +23,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePermission } from '@/hooks/use-permission';
 import { ApiError } from '@/lib/api-client';
 import { proposalRecordQuery } from '@/lib/api/new-business';
+import { sumRupeesOf } from '@/lib/data-sheet';
 import { formatInr } from '@/lib/money';
 import {
   PROPOSAL_STAGES,
   formatDate,
   formatDateTime,
   hasRfq,
+  quoteExpectation,
+  quoteOptionsOf,
   wholeRupees,
   type ProposalRecord,
+  type QuoteOption,
 } from '@/shared';
 import { ExistingPolicyCard, StageControls } from './case-controls';
 import {
@@ -153,6 +156,12 @@ function Loaded({ record, initialTab }: { record: ProposalRecord; initialTab?: s
           </Fact>
           <Fact label="Quotes needed by">{formatDate(record.dueDate)}</Fact>
           <Fact label="Fire sum insured">{formatInr(wholeRupees(record.fire.proposed1))}</Fact>
+          {/* The sums insured as the RFQ and QCR give them: Fire and every section included. */}
+          {sumInsuredFacts(record).map(([label, value]) => (
+            <Fact key={label} label={label}>
+              {formatInr(value)}
+            </Fact>
+          ))}
           <Fact label="Locations">{record.locations.length}</Fact>
           <Fact label="RFQ sent to">
             {sent} of {record.insurers.length} insurers
@@ -213,9 +222,6 @@ function Loaded({ record, initialTab }: { record: ProposalRecord; initialTab?: s
         <TabsContent value="qcr" className="min-w-0">
           <QcrPanel record={record} />
         </TabsContent>
-        <TabsContent value="client-approval" className="min-w-0">
-          <ClientApprovalPanel record={record} />
-        </TabsContent>
         <TabsContent value="placement-slip" className="min-w-0">
           <PlacementSlipPanel record={record} />
         </TabsContent>
@@ -269,4 +275,27 @@ function Activity({ record }: { record: ProposalRecord }) {
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * The case's total sums insured by option, as the RFQ and QCR give them (Fire and every section
+ * included): Existing (renewals), Proposed Option 1, and Option 2 when the case asks for it.
+ */
+function sumInsuredFacts(record: ProposalRecord): [string, string][] {
+  const total = (option: QuoteOption) =>
+    sumRupeesOf(
+      quoteExpectation(record, option).sections.flatMap((section) =>
+        section.sumInsured ? [wholeRupees(section.sumInsured)] : [],
+      ),
+    );
+  const options = quoteOptionsOf(record);
+  return [
+    ...(options.includes('EXISTING')
+      ? [['Existing Sum Insured', total('EXISTING')] as [string, string]]
+      : []),
+    ['Proposed Sum Insured (Option 1)', total('P1')],
+    ...(options.includes('P2')
+      ? [['Proposed Sum Insured (Option 2)', total('P2')] as [string, string]]
+      : []),
+  ];
 }

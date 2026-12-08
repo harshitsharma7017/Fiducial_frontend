@@ -120,7 +120,6 @@ export function EbQuotesPanel({ record }: { record: EbCaseRecord }) {
                   <TableHead className="text-right">GST</TableHead>
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead>Rate as stated</TableHead>
-                  <TableHead>Gaps</TableHead>
                   <TableHead>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -159,16 +158,6 @@ export function EbQuotesPanel({ record }: { record: EbCaseRecord }) {
                       ))}
                     </TableCell>
                     <TableCell>{quote.statedRate ?? '—'}</TableCell>
-                    <TableCell className="text-xs">
-                      {quote.deviations.length === 0
-                        ? 'None'
-                        : quote.deviations
-                            .map(
-                              (item) =>
-                                `${item.label}: ${item.kind === 'DEVIATION' ? 'deviation' : 'missing'}`,
-                            )
-                            .join('; ')}
-                    </TableCell>
                     <TableCell>
                       {writable && quote.status === 'DRAFT' ? (
                         <div className="flex gap-1">

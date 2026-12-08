@@ -26,7 +26,7 @@ import {
   type GhiQcr,
 } from '@/shared';
 import { Field } from './case-actions';
-import { ClientDecisionDialog, SendQcrDialog } from './qcr-dialogs';
+import { SendQcrDialog } from './qcr-dialogs';
 import { QcrTable } from './qcr-table';
 import { rupees, DownloadButton, inr } from './ghi-ui';
 import { DispatchLog } from './rfq-insurers';
@@ -195,8 +195,7 @@ function QcrForm({
                     }
                   />
                   <Label htmlFor={id} className="font-normal">
-                    {quote.insurerName} · v{quote.version} · total {inr(quote.totalPremium)} ·{' '}
-                    {quote.deviations.length} deviation(s)
+                    {quote.insurerName} · v{quote.version} · total {inr(quote.totalPremium)}
                   </Label>
                   <label className="ml-auto flex items-center gap-1.5 text-xs">
                     <input
@@ -292,7 +291,7 @@ function QcrCard({
   const canSend = usePermission('gmc.send');
   const canExport = usePermission('gmc.export');
   const [comment, setComment] = useState('');
-  const [dialog, setDialog] = useState<'send' | 'decision' | null>(null);
+  const [dialog, setDialog] = useState<'send' | null>(null);
   const open = record.stage !== 'CLOSED' && record.finalQcr === null;
   const submit = useGhiMutation(
     record.id,
@@ -411,11 +410,6 @@ function QcrCard({
                 Email to the client
               </Button>
             ) : null}
-            {qcr.status === 'APPROVED' && canEdit ? (
-              <Button type="button" onClick={() => setDialog('decision')}>
-                Record the client’s decision
-              </Button>
-            ) : null}
           </div>
         ) : null}
         {qcr.status === 'APPROVED' && !mailEnabled ? (
@@ -462,9 +456,6 @@ function QcrCard({
       </CardContent>
       {dialog === 'send' ? (
         <SendQcrDialog record={record} qcr={qcr} onClose={() => setDialog(null)} />
-      ) : null}
-      {dialog === 'decision' ? (
-        <ClientDecisionDialog record={record} qcr={qcr} onClose={() => setDialog(null)} />
       ) : null}
     </Card>
   );

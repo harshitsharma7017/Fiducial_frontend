@@ -67,6 +67,7 @@ import {
   formatDateTime,
   type ClientLocation,
   type DataSheetInput,
+  type FireGroup,
   type ProposalRecord,
 } from '@/shared';
 import { RupeesField, TextAreaField, TextField } from './data-sheet-fields';
@@ -522,6 +523,22 @@ function ExistingPolicyFields({ record }: { record: ProposalRecord }) {
   );
 }
 
+/**
+ * A renewal's Proposed Option 1 total, as the API works it out: each line's typed figure, or its
+ * locations' figure where none is typed.
+ */
+function renewalOption1Total(
+  lines: readonly { group: FireGroup; amount?: string | null }[] | undefined,
+  totals: Record<FireGroup, string>,
+): string {
+  const typed = new Map<FireGroup, string>(
+    (lines ?? [])
+      .map((line) => [line.group, line.amount?.trim() ?? ''] as const)
+      .filter(([, value]) => /^\d+$/.test(value)),
+  );
+  return sumRupeesOf(FIRE_GROUPS.map((group) => typed.get(group) ?? totals[group]));
+}
+
 /** The total of the typed figures of an option, or "—" while none is typed (or one is invalid). */
 function optionTotal(lines: readonly { amount?: string | null }[] | undefined): string {
   const typed = (lines ?? []).map((line) => line.amount?.trim() ?? '').filter(Boolean);
@@ -591,6 +608,8 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
                       name={`fireOption1.${index}.amount`}
                       label={`Proposed – Option 1 for ${FIRE_GROUP_LABELS[group]}`}
                       hideLabel
+                      // Left blank, the line takes its locations' figure (as the RFQ does).
+                      placeholder={totals[group] === '0' ? undefined : formatInr(totals[group])}
                     />
                   </TableCell>
                 ) : (
@@ -633,7 +652,9 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
                 </TableCell>
               ) : null}
               <TableCell className="text-right font-medium tabular whitespace-nowrap">
-                {renewal ? optionTotal(option1) : formatInr(fireTotal(locations ?? []))}
+                {renewal
+                  ? formatInr(renewalOption1Total(option1, totals))
+                  : formatInr(fireTotal(locations ?? []))}
               </TableCell>
               <TableCell className="text-right font-medium tabular whitespace-nowrap">
                 {optionTotal(option2)}
@@ -759,7 +780,10 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
                               className="py-2 text-right text-sm font-medium tabular"
                               aria-label={`${name} Existing`}
                             >
-                              {fromContents.existing ? formatInr(fromContents.existing) : '—'}
+                              {/* Last year's Fire contents, else last year's Burglary figure (as the RFQ). */}
+                              {(fromContents.existing ?? section.existing?.trim())
+                                ? formatInr((fromContents.existing ?? section.existing?.trim())!)
+                                : '—'}
                               <span className="block text-xs font-normal text-muted-foreground">
                                 Fire contents
                               </span>

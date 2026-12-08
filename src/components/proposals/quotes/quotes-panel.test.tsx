@@ -145,8 +145,8 @@ describe('QuotesPanel', { timeout: 20_000 }, () => {
     const sheet = await screen.findByRole('dialog');
     await user.type(within(sheet).getByLabelText(/^Fire premium with terrorism$/i), '100000.50');
     await user.type(within(sheet).getByLabelText(/^Fire premium without terrorism$/i), '90000');
-    // Money left blank: flagged as not quoted.
-    expect(within(sheet).getByText('Money: not quoted')).toBeInTheDocument();
+    // Deviations from the RFQ are not shown, not even a section left blank.
+    expect(within(sheet).queryByText('Money: not quoted')).not.toBeInTheDocument();
     await user.type(within(sheet).getByLabelText('Money premium'), '2500');
     expect(within(sheet).getByText('₹1,20,950.59')).toBeInTheDocument();
     expect(within(sheet).getByText('without terrorism ₹1,09,150.00')).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('QuotesPanel', { timeout: 20_000 }, () => {
     });
     const user = renderPanel();
     expect(await screen.findByText(/Revised: Discount on renewal/)).toBeInTheDocument();
-    expect(screen.getByText('Capacity 60%: not the whole risk')).toBeInTheDocument();
+    expect(screen.queryByText('Capacity 60%: not the whole risk')).not.toBeInTheDocument();
     expect(screen.getByText('Earlier versions (1)')).toBeInTheDocument();
     await user.click(
       screen.getByRole('button', {

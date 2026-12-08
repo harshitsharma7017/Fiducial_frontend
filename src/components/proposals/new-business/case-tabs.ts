@@ -10,7 +10,7 @@ export const CASE_TABS = [
   'rfq',
   'quotes',
   'qcr',
-  'client-approval',
+  // No client approval tab: the approved QCR's recommended insurer and option are placed.
   'placement-slip',
   'coverage-confirmation',
   'activity',
@@ -23,7 +23,6 @@ export const CASE_TAB_LABELS: Record<CaseTab, string> = {
   rfq: 'Insurers and RFQ',
   quotes: 'Quotes',
   qcr: 'QCR',
-  'client-approval': 'Client approval',
   'placement-slip': 'Placement slip',
   'coverage-confirmation': 'Coverage confirmation',
   activity: 'Activity',
@@ -36,7 +35,6 @@ export const TAB_COMPLETES: Partial<Record<CaseTab, ProposalStage>> = {
   rfq: 'RFQ_SENT',
   quotes: 'QUOTES_RECEIVED',
   qcr: 'QCR',
-  'client-approval': 'CLIENT_APPROVAL',
   'placement-slip': 'PLACED',
 };
 
@@ -47,7 +45,7 @@ export const STAGE_TAB: Record<ProposalStage, CaseTab> = {
   RFQ_SENT: 'rfq',
   QUOTES_RECEIVED: 'quotes',
   QCR: 'qcr',
-  CLIENT_APPROVAL: 'client-approval',
+  CLIENT_APPROVAL: 'placement-slip',
   PLACEMENT_SLIP: 'placement-slip',
   PLACED: 'placement-slip',
   CLOSED: 'activity',
@@ -59,7 +57,7 @@ export const NEXT_WORK_TAB: Record<ProposalStage, CaseTab> = {
   DATA_SHEET: 'rfq',
   RFQ_SENT: 'quotes',
   QUOTES_RECEIVED: 'qcr',
-  QCR: 'client-approval',
+  QCR: 'placement-slip',
   CLIENT_APPROVAL: 'placement-slip',
   PLACEMENT_SLIP: 'placement-slip',
   PLACED: 'placement-slip',
@@ -73,7 +71,7 @@ export const NEXT_WORK_TAB: Record<ProposalStage, CaseTab> = {
 export const NEXT_STEP: Partial<Record<ProposalStage, string>> = {
   QUOTES_RECEIVED: 'Next: record the insurers’ quotes.',
   QCR: 'Next: prepare the QCR and get it approved.',
-  CLIENT_APPROVAL: 'Next: record the quote the client accepted.',
+  CLIENT_APPROVAL: 'Next: approve the placement slip and send it to the insurer.',
   PLACEMENT_SLIP: 'Next: approve the placement slip and send it to the insurer.',
   PLACED: 'Next: record the policy or cover note.',
 };

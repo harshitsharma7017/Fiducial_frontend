@@ -1,5 +1,12 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { usePermission } from '@/hooks/use-permission';
+import { apiFetch } from '@/lib/api-client';
+import { ClientAadhaarSchema } from '@/shared';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { Address, Client, Contact } from '@/shared';
 
@@ -66,6 +73,20 @@ export function ClientDetailsCard({ client }: { client: Client }) {
                 <Badge variant="muted">No GSTIN</Badge>
               )}
             </Field>
+            <Field label="PAN">
+              {client.pan ? (
+                <span className="tabular">{client.pan}</span>
+              ) : (
+                <Badge variant="muted">Not recorded</Badge>
+              )}
+            </Field>
+            <Field label="Aadhaar number">
+              {client.aadhaarMasked ? (
+                <AadhaarValue clientId={client.id} masked={client.aadhaarMasked} />
+              ) : (
+                <Badge variant="muted">Not recorded</Badge>
+              )}
+            </Field>
             <Field label="Nature of business">
               {client.natureOfBusiness ?? <Badge variant="muted">Not recorded</Badge>}
             </Field>
@@ -96,5 +117,43 @@ export function ClientDetailsCard({ client }: { client: Client }) {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/**
+ * The Aadhaar number masked (XXXX-XXXX-1234); Admins (users.update) can reveal the full number for
+ * a moment. Each reveal is recorded in the audit log; the number is not kept in the page.
+ */
+function AadhaarValue({ clientId, masked }: { clientId: string; masked: string }) {
+  const canReveal = usePermission('users.update');
+  const [full, setFull] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const reveal = async () => {
+    setProblem(null);
+    try {
+      const result = await apiFetch(`clients/${clientId}/aadhaar`, { schema: ClientAadhaarSchema });
+      setFull(result.aadhaar);
+    } catch {
+      setProblem('The number could not be shown.');
+    }
+  };
+  const shown = full ? full.replace(/(\d{4})(\d{4})(\d{4})/, '$1 $2 $3') : masked;
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="tabular">{shown}</span>
+      {canReveal ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7"
+          onClick={() => (full ? setFull(null) : void reveal())}
+        >
+          {full ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          {full ? 'Hide' : 'Reveal'}
+        </Button>
+      ) : null}
+      {problem ? <span className="text-xs text-destructive">{problem}</span> : null}
+    </span>
   );
 }

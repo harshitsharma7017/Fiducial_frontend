@@ -23,6 +23,8 @@ const CLIENT: Client = {
   contacts: [{ name: 'Meera Pillai', designation: null, email: 'meera@example.com', phone: null }],
   natureOfBusiness: 'Textile weaving',
   occupancy: { tacCode: '2001', description: 'Abrasive Manufacturing' },
+  pan: null,
+  aadhaarMasked: null,
   locationCount: 2,
   createdAt: '2026-10-05T09:00:00.000Z',
   updatedAt: '2026-10-05T09:00:00.000Z',
@@ -129,8 +131,45 @@ describe('ClientFormSheet', () => {
       ],
       natureOfBusiness: 'Textile weaving',
       occupancyCode: '2001',
+      pan: null,
     });
     await waitFor(() => expect(screen.queryByLabelText('GSTIN')).not.toBeInTheDocument());
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps a stored Aadhaar number unless a new one is typed or Remove is chosen', async () => {
+    const withKyc = { ...CLIENT, pan: 'ABCDE1234F', aadhaarMasked: 'XXXX-XXXX-2346' };
+    fetchMock.mockResolvedValue(json(withKyc));
+    const { user, open } = renderSheet(withKyc);
+    await open();
+    // The number itself is never in the form: only its masked form as a hint.
+    expect(screen.getByLabelText('Aadhaar number (optional)')).toHaveValue('');
+    expect(screen.getByLabelText('Aadhaar number (optional)')).toHaveAttribute(
+      'placeholder',
+      'XXXX-XXXX-2346',
+    );
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const kept = JSON.parse(fetchMock.mock.calls[0]![1]?.body as string) as Record<string, unknown>;
+    expect(kept).not.toHaveProperty('aadhaar');
+    expect(kept.pan).toBe('ABCDE1234F');
+  });
+
+  it('refuses an Aadhaar number whose check digit is wrong, and removes one on request', async () => {
+    const withKyc = { ...CLIENT, aadhaarMasked: 'XXXX-XXXX-2346' };
+    fetchMock.mockResolvedValue(json({ ...withKyc, aadhaarMasked: null }));
+    const { user, open } = renderSheet(withKyc);
+    await open();
+    await user.type(screen.getByLabelText('Aadhaar number (optional)'), '2341 2341 2345');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText(/not a valid Aadhaar number/)).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.clear(screen.getByLabelText('Aadhaar number (optional)'));
+    await user.click(screen.getByRole('button', { name: 'Remove the Aadhaar number' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]?.body as string)).toMatchObject({
+      aadhaar: null,
+    });
   });
 });

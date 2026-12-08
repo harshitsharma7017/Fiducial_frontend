@@ -107,15 +107,14 @@ describe('CensusImport', { timeout: 20_000 }, () => {
 });
 
 describe('QcrTable', () => {
-  it('shows insurers side by side with the lowest total and deviations in words', () => {
+  it('shows insurers side by side with the lowest total, the terms as offered and no deviation markers', () => {
     render(<QcrTable qcr={qcr()} />);
     const table = screen.getByRole('region', { name: 'QCR v1 comparison' });
     expect(within(table).getByText('Lowest total')).toBeInTheDocument();
     expect(within(table).getByText('Recommended')).toBeInTheDocument();
     expect(within(table).getByText('₹1,18,000.00')).toBeInTheDocument();
-    expect(within(table).getByText('(Deviation)')).toBeInTheDocument();
-    expect(within(table).getByText('(Missing)')).toBeInTheDocument();
-    expect(within(table).getByText('(Better)')).toBeInTheDocument();
+    expect(within(table).queryByText(/\((Deviation|Missing|Better)\)/)).not.toBeInTheDocument();
+    expect(within(table).queryByText('Deviations / missing')).not.toBeInTheDocument();
   });
 });
 
@@ -190,6 +189,95 @@ describe('RequirementsForm', { timeout: 20_000 }, () => {
       customBenefits: [{ name: 'Lasik covered', answer: true, note: null }],
       addons: ['Gym membership'],
     });
+  });
+
+  it('asks why there is no corporate buffer only while its amount is blank or zero', async () => {
+    let body: Record<string, unknown> | null = null;
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method !== 'PUT') return Promise.resolve(json({ items: [] }));
+      body = JSON.parse(init.body as string) as Record<string, unknown>;
+      return Promise.resolve(json(ghiCase({ requirementsRevision: 2 })));
+    });
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    const reason = screen.getByLabelText('If there is no buffer');
+    await user.selectOptions(reason, 'NOT_OPTED');
+    const amount = screen.getByLabelText('Corporate buffer (₹)');
+    await user.type(amount, '500000');
+    expect(reason).toBeDisabled();
+    await user.clear(amount);
+    await user.type(amount, '0');
+    expect(reason).toBeEnabled();
+    await user.selectOptions(reason, 'NOT_OPTED');
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ corporateBuffer: { amount: '0', noBuffer: 'NOT_OPTED' } });
+  });
+
+  it('sets the family definition to 1+3 or 1+5 in one click', async () => {
+    let body: Record<string, unknown> | null = null;
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method !== 'PUT') return Promise.resolve(json({ items: [] }));
+      body = JSON.parse(init.body as string) as Record<string, unknown>;
+      return Promise.resolve(json(ghiCase({ requirementsRevision: 2 })));
+    });
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    await user.click(screen.getByRole('button', { name: /^1\+5:/ }));
+    expect(screen.getByText('Family definition:')).toHaveTextContent('Family definition: 1+5');
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({
+      familyDefinition: { spouse: true, maxChildren: 2, parents: 'EITHER' },
+    });
+  });
+
+  it('answers a benefit or waiver Yes, No, Waived off or Not opted', async () => {
+    let body: Record<string, unknown> | null = null;
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method !== 'PUT') return Promise.resolve(json({ items: [] }));
+      body = JSON.parse(init.body as string) as Record<string, unknown>;
+      return Promise.resolve(json(ghiCase({ requirementsRevision: 2 })));
+    });
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    const waiver = screen.getByRole('group', { name: '30-day initial waiting period waived' });
+    expect(within(waiver).getByRole('radio', { name: 'Not opted' })).toBeChecked();
+    await user.click(within(waiver).getByRole('radio', { name: 'Waived off' }));
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ waivers: { initialWaitingPeriod: 'WAIVED_OFF' } });
+  });
+
+  it('fills the previous years from an Excel workbook', async () => {
+    fetchMock.mockImplementation((input) =>
+      Promise.resolve(
+        urlOf(input).endsWith('/claims/import')
+          ? json({
+              claims: [
+                {
+                  policyYear: '2025-26',
+                  insurer: 'Old Health Co',
+                  livesCovered: 120,
+                  premium: '1250000',
+                  claimsPaid: '600000',
+                  claimsOutstanding: null,
+                  claimCount: 14,
+                },
+              ],
+              issues: [{ row: 5, message: 'Policy year (e.g. 2025-26): Enter the policy year' }],
+            })
+          : json({ items: [] }),
+      ),
+    );
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    await user.upload(
+      screen.getByLabelText('Previous years workbook'),
+      new File(['xlsx'], 'Previous-years.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }),
+    );
+    expect(await screen.findByText('Filled 1 year(s) from the workbook')).toBeInTheDocument();
+    expect(screen.getByText(/Row 5: Policy year/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Policy year, year 1')).toHaveValue('2025-26');
+    expect(screen.getByLabelText('Premium (₹), year 1')).toHaveValue('1250000');
   });
 
   it('is read-only once the RFQ has gone out, or for those who cannot edit', () => {

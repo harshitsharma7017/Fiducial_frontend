@@ -41,6 +41,8 @@ const CLIENT: Client = {
   contacts: [],
   natureOfBusiness: 'Textile manufacturing',
   occupancy: { tacCode: '1001', description: 'Textile mills' },
+  pan: null,
+  aadhaarMasked: null,
   locationCount: 2,
   createdAt: '2026-10-01T09:00:00.000Z',
   updatedAt: '2026-10-01T09:00:00.000Z',

@@ -85,20 +85,6 @@ export function FinalQcrPanel({ record }: { record: GhiCaseRecord }) {
           </CardHeader>
           <CardContent className="grid gap-3">
             <QuoteFacts quote={state.current} />
-            {state.current.deviations.length > 0 ? (
-              <ul className="grid gap-0.5 text-sm">
-                {state.current.deviations.map((deviation) => (
-                  <li
-                    key={deviation.field}
-                    className={deviation.kind === 'DEVIATION' ? 'text-destructive' : 'text-warning'}
-                  >
-                    {deviation.kind === 'DEVIATION' ? 'Deviation from the RFQ' : 'Not stated'} —{' '}
-                    {deviation.label}: {deviation.offered ?? 'not stated'} (asked{' '}
-                    {deviation.requested})
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </CardContent>
         </Card>
       ) : null}
