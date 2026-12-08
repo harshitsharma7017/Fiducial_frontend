@@ -171,6 +171,11 @@ describe('RequirementsForm', { timeout: 20_000 }, () => {
     expect(screen.getByRole('group', { name: 'Lasik covered' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove Dental' }));
     expect(screen.queryByRole('group', { name: 'Dental' })).not.toBeInTheDocument();
+    // An input one: what is asked is typed, not answered yes or no.
+    await user.selectOptions(screen.getByLabelText('Type of the new benefit or waiver'), 'Input');
+    await user.type(addBenefit, 'Lasik limit{Enter}');
+    expect(screen.queryByRole('group', { name: 'Lasik limit' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Lasik limit'), 'Up to 25,000 per eye');
     // A name already taken is refused.
     await user.type(addBenefit, 'First-year exclusions waived{Enter}');
     expect(screen.getByRole('alert')).toHaveTextContent('There is already a benefit named');
@@ -186,9 +191,37 @@ describe('RequirementsForm', { timeout: 20_000 }, () => {
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({
       removedBenefits: ['maternity'],
-      customBenefits: [{ name: 'Lasik covered', answer: true, note: null }],
+      customBenefits: [
+        { name: 'Lasik covered', kind: 'YES_NO', answer: true, value: null, note: null },
+        {
+          name: 'Lasik limit',
+          kind: 'INPUT',
+          answer: null,
+          value: 'Up to 25,000 per eye',
+          note: null,
+        },
+      ],
       addons: ['Gym membership'],
     });
+  });
+
+  it('asks the parents’ co-payment only when the cover takes parents', async () => {
+    let body: Record<string, unknown> | null = null;
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method !== 'PUT') return Promise.resolve(json({ items: [] }));
+      body = JSON.parse(init.body as string) as Record<string, unknown>;
+      return Promise.resolve(json(ghiCase({ requirementsRevision: 2 })));
+    });
+    const user = renderWithQuery(<RequirementsForm record={ghiCase()} />);
+    expect(screen.queryByLabelText('Co-payment for parents (%)')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Parents'), 'Parents only');
+    await user.type(screen.getByLabelText('Co-payment for parents (%)'), '20');
+    // Parents taken off again: the co-payment goes with them.
+    await user.selectOptions(screen.getByLabelText('Parents'), 'No parents');
+    expect(screen.queryByLabelText('Co-payment for parents (%)')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({ parentsCoPayPercent: null });
   });
 
   it('asks why there is no corporate buffer only while its amount is blank or zero', async () => {

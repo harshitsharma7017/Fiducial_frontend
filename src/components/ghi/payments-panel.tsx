@@ -46,6 +46,7 @@ import {
   GHI_PAYMENT_STATUSES,
   GHI_PAYMENT_STATUS_LABELS,
   GhiFinalQcrStateSchema,
+  type GhiFinalQcrState,
   formatDate,
   type EbProduct,
   type GhiCaseRecord,
@@ -53,6 +54,7 @@ import {
   type SaveGhiPaymentRequest,
 } from '@/shared';
 import { Field } from './case-actions';
+import { useOptionPremiums } from './option-premiums';
 import { Fact, FilePicker, inr } from './ghi-ui';
 
 const STATUS_VARIANT = { PENDING: 'warning', RECEIVED: 'success', FAILED: 'destructive' } as const;
@@ -419,8 +421,42 @@ function PaymentDialog({
  */
 function FinalPremiumDialog({ caseId, onClose }: { caseId: string; onClose: () => void }) {
   const final = useQuery(ghiFinalQuery(caseId));
-  const current = final.data?.current ?? null;
-  const [basePremium, setBasePremium] = useState<string | null>(null);
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit final premium</DialogTitle>
+          <DialogDescription>
+            The final terms stay as they are; only the premiums change, as a new version. GST and
+            the totals are worked out by the system.
+          </DialogDescription>
+        </DialogHeader>
+        {final.isPending ? (
+          <LoadingState label="Loading the final terms" />
+        ) : final.isError ? (
+          <ErrorState error={final.error} onRetry={() => void final.refetch()} />
+        ) : !final.data.current ? (
+          <p className="text-sm text-muted-foreground">Record the final QCR first.</p>
+        ) : (
+          <PremiumForm caseId={caseId} state={final.data} onClose={onClose} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Each option's final premium and the reason, saved as a new version of the final terms. */
+function PremiumForm({
+  caseId,
+  state,
+  onClose,
+}: {
+  caseId: string;
+  state: GhiFinalQcrState;
+  onClose: () => void;
+}) {
+  const current = state.current!;
+  const premiums = useOptionPremiums(state);
   const [note, setNote] = useState('');
   const save = useGhiMutation(
     caseId,
@@ -428,11 +464,11 @@ function FinalPremiumDialog({ caseId, onClose }: { caseId: string; onClose: () =
       apiFetch(`ghi/cases/${caseId}/final-qcr`, {
         method: 'POST',
         body: {
-          basePremium: basePremium ?? current?.basePremium ?? '',
-          terms: current?.terms,
-          otherTerms: current?.otherTerms ?? '',
+          ...premiums.body,
+          terms: current.terms,
+          otherTerms: current.otherTerms ?? '',
           note,
-          attachmentIds: current?.attachments.map((file) => file.id) ?? [],
+          attachmentIds: current.attachments.map((file) => file.id),
         },
         schema: GhiFinalQcrStateSchema,
       }),
@@ -442,61 +478,38 @@ function FinalPremiumDialog({ caseId, onClose }: { caseId: string; onClose: () =
     }),
   );
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit final premium</DialogTitle>
-          <DialogDescription>
-            The final terms stay as they are; only the premium changes, as a new version. GST and
-            the total are worked out by the system.
-          </DialogDescription>
-        </DialogHeader>
-        {final.isPending ? (
-          <LoadingState label="Loading the final terms" />
-        ) : final.isError ? (
-          <ErrorState error={final.error} onRetry={() => void final.refetch()} />
-        ) : !current ? (
-          <p className="text-sm text-muted-foreground">Record the final QCR first.</p>
-        ) : (
-          <div className="grid gap-4">
-            <Field label="Final base premium before GST (₹)">
-              <Input
-                inputMode="decimal"
-                value={basePremium ?? current.basePremium ?? ''}
-                onChange={(event) => setBasePremium(event.target.value)}
-              />
-            </Field>
-            <Field label="Why the premium changed">
-              <Textarea
-                rows={2}
-                maxLength={1000}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            </Field>
-            {save.isError ? (
-              <Alert variant="destructive" role="alert">
-                <AlertDescription>
-                  {issuesText(save.error) ?? errorMessage(save.error)}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </div>
-        )}
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={!current || !note.trim() || save.isPending}
-            onClick={() => save.mutate(undefined, { onSuccess: onClose })}
-          >
-            {save.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
-            Save premium
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <div className="grid gap-4">
+        {premiums.fields}
+        <Field label="Why the premium changed">
+          <Textarea
+            rows={2}
+            maxLength={1000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        {save.isError ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>
+              {issuesText(save.error) ?? errorMessage(save.error)}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          disabled={!note.trim() || save.isPending}
+          onClick={() => save.mutate(undefined, { onSuccess: onClose })}
+        >
+          {save.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+          Save premium
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

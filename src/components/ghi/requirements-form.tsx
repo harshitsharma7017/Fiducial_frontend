@@ -28,6 +28,7 @@ import {
   GHI_ROOM_RENT_KINDS,
   GHI_ROOM_RENT_KIND_LABELS,
   hasNoBuffer,
+  planAcceptsParents,
   GhiCaseRecordSchema,
   GhiRequirementsInputSchema,
   type GhiCaseRecord,
@@ -93,6 +94,8 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
     useWatch({ control: form.control, name: 'familyDefinition.parents' }),
     useWatch({ control: form.control, name: 'roomRent.kind' }),
   ];
+  // The assigned family plan decides, else the Data Sheet's family definition.
+  const parentsCovered = record.plan ? planAcceptsParents(record.plan.slots) : parents !== 'NONE';
   const errors = form.formState.errors;
   const text = (
     name: Parameters<typeof form.register>[0],
@@ -115,7 +118,8 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
       onSubmit={(event) =>
         void form.handleSubmit((values) => {
           setGeneralError(null);
-          save.mutate(values, {
+          // A hidden co-payment is never sent: the API refuses one without parents.
+          save.mutate(parentsCovered ? values : { ...values, parentsCoPayPercent: null }, {
             onSuccess: (saved) => form.reset(valuesOf(saved)),
             onError: (error) => {
               if (!applyServerFieldErrors(error, form.setError)) setGeneralError(error);
@@ -290,20 +294,22 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
               error={errors.quoteOptions?.message ?? errors.quoteOptions?.[0]?.sumInsured?.message}
             />
           </div>
-          <Field
-            label="Co-payment for parents (%)"
-            hint={parents === 'NONE' ? 'Parents are not covered.' : undefined}
-          >
-            <Input
-              inputMode="decimal"
-              disabled={disabled || parents === 'NONE'}
-              {...form.register('parentsCoPayPercent', {
-                setValueAs: (value: unknown) => value ?? '',
-              })}
-            />
-          </Field>
-          {errors.parentsCoPayPercent ? (
-            <p className="text-xs text-destructive">{errors.parentsCoPayPercent.message}</p>
+          {/* No co-payment when the cover does not take parents. */}
+          {parentsCovered ? (
+            <>
+              <Field label="Co-payment for parents (%)">
+                <Input
+                  inputMode="decimal"
+                  disabled={disabled}
+                  {...form.register('parentsCoPayPercent', {
+                    setValueAs: (value: unknown) => value ?? '',
+                  })}
+                />
+              </Field>
+              {errors.parentsCoPayPercent ? (
+                <p className="text-xs text-destructive">{errors.parentsCoPayPercent.message}</p>
+              ) : null}
+            </>
           ) : null}
         </CardContent>
       </Card>

@@ -36,7 +36,7 @@ import {
 } from '@/shared';
 import { Field } from './case-actions';
 import { rupees, ConfirmDialog, FilePicker, inr } from './ghi-ui';
-import { TermsFields } from './terms-fields';
+import { parentsCoveredOf, TermsFields } from './terms-fields';
 import { LifeRatesField } from './life-rates-field';
 import type { LifeRatesDraft } from '@/lib/life-rates';
 
@@ -406,7 +406,11 @@ function QuoteDialog({
               </Button>
             </div>
           </div>
-          <TermsFields value={terms} onChange={setTerms} />
+          <TermsFields
+            value={terms}
+            onChange={setTerms}
+            parentsCovered={parentsCoveredOf(record)}
+          />
           <LifeRatesField value={lifeRates} onChange={setLifeRates} />
           <Field label="Other terms offered">
             <Textarea
