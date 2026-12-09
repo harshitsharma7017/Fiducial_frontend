@@ -10,10 +10,10 @@ import { rupees } from './ghi-ui';
  * The final premium before GST of each option of the case (Option 1 and those the Data Sheet
  * adds), each editable. The chosen option's is the base premium the payments must cover; the
  * others are kept with the final terms. They start from the current final terms, else from the
- * accepted quote.
+ * accepted quote; an option with no premium in either is left out (not quoted).
  */
 export function useOptionPremiums(state: GhiFinalQcrState) {
-  const options = state.accepted?.quote.options ?? [];
+  const allOptions = state.accepted?.quote.options ?? [];
   const chosen = state.accepted?.option.option ?? 1;
   const startOf = (option: number): string => {
     const current = state.current;
@@ -24,8 +24,12 @@ export function useOptionPremiums(state: GhiFinalQcrState) {
       if (option === chosen) return current.basePremium ?? '';
     }
     if (option === chosen && state.accepted) return state.accepted.option.basePremium ?? '';
-    return options.find((item) => item.option === option)?.basePremium ?? '';
+    return allOptions.find((item) => item.option === option)?.basePremium ?? '';
   };
+  // Only the options a premium was filled for (and the chosen one); the rest stay not quoted.
+  const options = allOptions.filter(
+    (item) => item.option === chosen || startOf(item.option) !== '',
+  );
   const [values, setValues] = useState<Record<number, string>>(() =>
     Object.fromEntries(
       (options.length > 0 ? options : [{ option: chosen }]).map((item) => [
@@ -52,7 +56,6 @@ export function useOptionPremiums(state: GhiFinalQcrState) {
               <Input
                 inputMode="decimal"
                 value={values[item.option] ?? ''}
-                placeholder={item.option === chosen ? undefined : 'Not quoted'}
                 onChange={(event) =>
                   setValues((before) => ({ ...before, [item.option]: event.target.value }))
                 }
@@ -61,8 +64,8 @@ export function useOptionPremiums(state: GhiFinalQcrState) {
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
-          The payments are checked against the chosen option’s total. Leave an option blank if the
-          insurer did not quote it.
+          The payments are checked against the chosen option’s total. Clear an option if the insurer
+          no longer quotes it.
         </p>
       </fieldset>
     ) : (

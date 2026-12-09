@@ -132,19 +132,18 @@ describe('PaymentsPanel', { timeout: 20_000 }, () => {
     const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole('button', { name: 'Edit final premium' }));
 
-    // Each option, starting from the current final terms.
+    // Each option a premium was filled for, starting from the current final terms; Option 3 was
+    // not quoted, so it is not offered.
     const first = await screen.findByLabelText('Option 1 (₹)');
     const chosen = screen.getByLabelText('Option 2 (₹3,00,000), chosen (₹)');
-    const third = screen.getByLabelText('Option 3 (₹5,00,000) (₹)');
     expect(first).toHaveValue('98000.00');
     expect(chosen).toHaveValue('115000.00');
-    expect(third).toHaveValue('');
+    expect(screen.queryByLabelText(/Option 3/)).not.toBeInTheDocument();
 
     await user.clear(first);
     await user.type(first, '97000');
     await user.clear(chosen);
     await user.type(chosen, '112000');
-    await user.type(third, '140000');
     await user.type(
       screen.getByLabelText('Why the premium changed'),
       'Insurer revised all options',
@@ -154,10 +153,7 @@ describe('PaymentsPanel', { timeout: 20_000 }, () => {
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({
       basePremium: '112000',
-      optionPremiums: [
-        { option: 1, basePremium: '97000' },
-        { option: 3, basePremium: '140000' },
-      ],
+      optionPremiums: [{ option: 1, basePremium: '97000' }],
       note: 'Insurer revised all options',
     });
     const [input] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!;
