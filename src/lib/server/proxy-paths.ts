@@ -38,6 +38,8 @@ const ALLOWED_AREAS = new Set([
   // Claims analysis with premium endorsements (N10), and the renewal analysis (N8).
   'claims-analysis',
   'renewal',
+  // QCR import: last year's QCR PDFs read and turned into renewals, with their register.
+  'qcr-imports',
   'health',
   'audit',
 ]);
