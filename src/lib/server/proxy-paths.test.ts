@@ -41,6 +41,8 @@ describe('isAllowedProxyPath', () => {
     [['claims-analysis']],
     [['claims-analysis', 'premium', '0123456789abcdef01234567']],
     [['renewal', 'analysis', 'document']],
+    [['qcr-imports']],
+    [['qcr-imports', '0123456789abcdef01234567', 'file']],
     [['auth', 'me']],
   ])('allows %j', (segments) => {
     expect(isAllowedProxyPath(segments)).toBe(true);
