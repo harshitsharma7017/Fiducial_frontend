@@ -23,7 +23,8 @@ import {
 } from '@/shared';
 import { Field } from './case-actions';
 import { rupees, Fact, FilePicker, inr } from './ghi-ui';
-import { TermsFields } from './terms-fields';
+import { useOptionPremiums } from './option-premiums';
+import { parentsCoveredOf, TermsFields } from './terms-fields';
 
 /**
  * The final QCR (G7): the premium and terms finally agreed with the insurer the client chose,
@@ -85,20 +86,6 @@ export function FinalQcrPanel({ record }: { record: GhiCaseRecord }) {
           </CardHeader>
           <CardContent className="grid gap-3">
             <QuoteFacts quote={state.current} />
-            {state.current.deviations.length > 0 ? (
-              <ul className="grid gap-0.5 text-sm">
-                {state.current.deviations.map((deviation) => (
-                  <li
-                    key={deviation.field}
-                    className={deviation.kind === 'DEVIATION' ? 'text-destructive' : 'text-warning'}
-                  >
-                    {deviation.kind === 'DEVIATION' ? 'Deviation from the RFQ' : 'Not stated'} —{' '}
-                    {deviation.label}: {deviation.offered ?? 'not stated'} (asked{' '}
-                    {deviation.requested})
-                  </li>
-                ))}
-              </ul>
-            ) : null}
           </CardContent>
         </Card>
       ) : null}
@@ -148,10 +135,8 @@ function FinalForm({
   onDone: () => void;
 }) {
   const start = state.current ?? state.accepted?.quote ?? null;
-  // First final terms start from the premium of the option the client chose (3/11/2026).
-  const [basePremium, setBasePremium] = useState(
-    state.current?.basePremium ?? state.accepted?.option.basePremium ?? start?.basePremium ?? '',
-  );
+  // Each option's premium; the chosen option's starts from its premium in the accepted quote.
+  const premiums = useOptionPremiums(state);
   const [terms, setTerms] = useState<GhiQuoteTermsInput>(start!.terms);
   const [otherTerms, setOtherTerms] = useState(start?.otherTerms ?? '');
   const [note, setNote] = useState('');
@@ -161,7 +146,7 @@ function FinalForm({
     () =>
       apiFetch(`ghi/cases/${record.id}/final-qcr`, {
         method: 'POST',
-        body: { basePremium, terms, otherTerms, note, attachmentIds },
+        body: { ...premiums.body, terms, otherTerms, note, attachmentIds },
         schema: GhiFinalQcrStateSchema,
       }),
     (result) => ({
@@ -179,21 +164,8 @@ function FinalForm({
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <Field
-          label={
-            state.accepted?.option.sumInsured
-              ? `Final base premium before GST (₹), ${state.accepted.option.label}`
-              : 'Final base premium before GST (₹)'
-          }
-        >
-          <Input
-            inputMode="decimal"
-            className="max-w-60"
-            value={basePremium ?? ''}
-            onChange={(event) => setBasePremium(event.target.value)}
-          />
-        </Field>
-        <TermsFields value={terms} onChange={setTerms} />
+        {premiums.fields}
+        <TermsFields value={terms} onChange={setTerms} parentsCovered={parentsCoveredOf(record)} />
         <Field label="Other agreed terms">
           <Textarea
             rows={3}

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { DownloadButton } from '@/components/ghi/ghi-ui';
 import {
   Dialog,
   DialogContent,
@@ -134,9 +135,15 @@ export function DataSheetImportControl({
           )}
           Import from Excel
         </Button>
+        <DownloadButton
+          path={`proposals/${record.id}/data-sheet/download`}
+          fallbackName={`Data-Sheet-${record.reference}.xlsx`}
+        >
+          Download Data Sheet
+        </DownloadButton>
         <span className="text-sm text-muted-foreground">
-          The client’s Data Sheet in its own format fills this form; nothing is saved until you
-          save.
+          Download the Data Sheet to send the client for any change (a sum insured, say); their
+          workbook, imported here, fills this form. Nothing is saved until you save.
         </span>
       </div>
       {problem ? (

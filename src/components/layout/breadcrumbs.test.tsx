@@ -94,6 +94,8 @@ describe('Breadcrumbs', () => {
       contacts: [],
       natureOfBusiness: 'Weaving',
       occupancy: { tacCode: '2001', description: 'Abrasive Manufacturing' },
+      pan: null,
+      aadhaarMasked: null,
       locationCount: 0,
       createdAt: '2026-10-05T09:00:00.000Z',
       updatedAt: '2026-10-05T09:00:00.000Z',

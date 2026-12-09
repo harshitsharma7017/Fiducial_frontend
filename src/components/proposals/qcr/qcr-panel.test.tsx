@@ -147,7 +147,8 @@ describe('QcrPanel', { timeout: 20_000 }, () => {
     const [header] = await screen.findAllByRole('columnheader', { name: /Kavach General, Pune/ });
     expect(within(header as HTMLElement).getByText('Lowest')).toBeInTheDocument();
     expect(screen.getByText('₹1,18,000.00')).toBeInTheDocument();
-    expect(screen.getByText('Capacity 80%: not the whole risk')).toBeInTheDocument();
+    // Deviations from the RFQ are not shown.
+    expect(screen.queryByText('Capacity 80%: not the whole risk')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send to the insured' })).toBeDisabled();
     // Approval is an approver's: not offered to an account manager.
     expect(screen.queryByRole('button', { name: 'Approve QCR' })).not.toBeInTheDocument();

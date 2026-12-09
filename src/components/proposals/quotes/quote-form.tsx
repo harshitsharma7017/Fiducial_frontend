@@ -2,12 +2,12 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, FileText, LoaderCircle, Paperclip, Upload } from 'lucide-react';
+import { FileText, LoaderCircle, Paperclip, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useForm, useWatch, type Control } from 'react-hook-form';
 import { SumInsuredInput } from '@/components/rating/sum-insured-input';
 import { errorMessage } from '@/components/states';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -50,7 +50,6 @@ import {
   QuoteExtractionSchema,
   RecordQuoteRequestSchema,
   formatIndianNumber,
-  quoteDeviations,
   quoteTotals,
   wholeRupees,
   type ProposalQuotes,
@@ -407,12 +406,6 @@ function QuoteForm({
               )}
             />
           ) : null}
-
-          <Deviations
-            control={form.control}
-            expectation={expectation}
-            policyStart={record.policyStart}
-          />
 
           {save.isError ? (
             <Alert variant="destructive" role="alert">
@@ -781,50 +774,5 @@ function Proof({
         </p>
       ) : null}
     </section>
-  );
-}
-
-/** Where the quote, as typed, departs from the RFQ (Q-2). */
-function Deviations({
-  control,
-  expectation,
-  policyStart,
-}: {
-  control: QuoteControl;
-  expectation: QuoteExpectation;
-  policyStart: string | null;
-}) {
-  const values = useWatch({ control });
-  const deviations = quoteDeviations(
-    expectation,
-    {
-      sections: (values.sections ?? []).map((section) => ({
-        code: section?.code ?? '',
-        sumInsured: /^\d+$/.test(section?.sumInsured ?? '') ? (section?.sumInsured ?? null) : null,
-        premium: section?.premium?.trim() ? section.premium : null,
-      })),
-      terms: (values.terms ?? []).flatMap((term) =>
-        term?.name !== undefined && term.accepted !== undefined
-          ? [{ name: term.name, accepted: term.accepted }]
-          : [],
-      ),
-      capacityPercent: values.capacityPercent?.trim() ? values.capacityPercent : null,
-      validUntil: values.validUntil || null,
-    },
-    policyStart,
-  );
-  if (deviations.length === 0) return null;
-  return (
-    <Alert variant="warning" aria-live="polite">
-      <CircleAlert aria-hidden="true" />
-      <AlertTitle>Departs from the RFQ</AlertTitle>
-      <AlertDescription>
-        <ul className="list-disc pl-4">
-          {deviations.map((deviation) => (
-            <li key={deviation}>{deviation}</li>
-          ))}
-        </ul>
-      </AlertDescription>
-    </Alert>
   );
 }

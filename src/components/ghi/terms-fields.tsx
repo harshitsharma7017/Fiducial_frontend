@@ -9,6 +9,8 @@ import {
   GHI_ROOM_RENT_KIND_LABELS,
   GHI_WAIVERS,
   GHI_WAIVER_LABELS,
+  planAcceptsParents,
+  type GhiCaseRecord,
   type GhiQuoteTermsInput,
 } from '@/shared';
 import { Field } from './case-actions';
@@ -24,6 +26,13 @@ const WAITING = [
 const count = (value: string) => (value.trim() === '' ? null : Number(value));
 const text = (value: string | null) => value ?? '';
 
+/** Whether the case's cover takes parents: the assigned plan decides, else the Data Sheet. */
+export function parentsCoveredOf(record: Pick<GhiCaseRecord, 'plan' | 'requirements'>): boolean {
+  return record.plan
+    ? planAcceptsParents(record.plan.slots)
+    : record.requirements.familyDefinition.parents !== 'NONE';
+}
+
 /**
  * The terms an insurer offers, in the shape of the Data Sheet, so the API can compare them with
  * the RFQ. Blank means "not stated", which the comparison flags as missing information.
@@ -32,10 +41,13 @@ export function TermsFields({
   value,
   onChange,
   disabled = false,
+  parentsCovered = true,
 }: {
   value: GhiQuoteTermsInput;
   onChange: (value: GhiQuoteTermsInput) => void;
   disabled?: boolean;
+  /** No co-payment field when the cover does not take parents. */
+  parentsCovered?: boolean;
 }) {
   const set = <K extends keyof GhiQuoteTermsInput>(key: K, next: GhiQuoteTermsInput[K]) =>
     onChange({ ...value, [key]: next });
@@ -153,14 +165,16 @@ export function TermsFields({
           onChange={(next) => set('preExistingCovered', next)}
         />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Co-payment for parents (%)">
-            <Input
-              inputMode="decimal"
-              disabled={disabled}
-              value={text(value.parentsCoPayPercent)}
-              onChange={(event) => set('parentsCoPayPercent', event.target.value)}
-            />
-          </Field>
+          {parentsCovered ? (
+            <Field label="Co-payment for parents (%)">
+              <Input
+                inputMode="decimal"
+                disabled={disabled}
+                value={text(value.parentsCoPayPercent)}
+                onChange={(event) => set('parentsCoPayPercent', event.target.value)}
+              />
+            </Field>
+          ) : null}
           <Field label="Corporate buffer (₹)">
             <Input
               inputMode="numeric"

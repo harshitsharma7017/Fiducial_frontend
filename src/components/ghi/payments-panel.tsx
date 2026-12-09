@@ -30,7 +30,14 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { usePermission } from '@/hooks/use-permission';
 import { apiFetch } from '@/lib/api-client';
-import { caseApi, ghiFileHref, ghiPaymentsQuery, issuesText, useGhiMutation } from '@/lib/api/ghi';
+import {
+  caseApi,
+  ghiFileHref,
+  ghiFinalQuery,
+  ghiPaymentsQuery,
+  issuesText,
+  useGhiMutation,
+} from '@/lib/api/ghi';
 import { ebPaymentsQuery } from '@/lib/eb/api';
 import { todayIst } from '@/lib/dates';
 import {
@@ -38,6 +45,8 @@ import {
   GHI_PAYMENT_MODE_LABELS,
   GHI_PAYMENT_STATUSES,
   GHI_PAYMENT_STATUS_LABELS,
+  GhiFinalQcrStateSchema,
+  type GhiFinalQcrState,
   formatDate,
   type EbProduct,
   type GhiCaseRecord,
@@ -45,6 +54,7 @@ import {
   type SaveGhiPaymentRequest,
 } from '@/shared';
 import { Field } from './case-actions';
+import { useOptionPremiums } from './option-premiums';
 import { Fact, FilePicker, inr } from './ghi-ui';
 
 const STATUS_VARIANT = { PENDING: 'warning', RECEIVED: 'success', FAILED: 'destructive' } as const;
@@ -92,6 +102,7 @@ export function PaymentsPanel({ record }: { record: PaymentCase }) {
   const canEdit = usePermission('gmc.edit');
   const payments = usePayments(record);
   const [editing, setEditing] = useState<GhiPayment | 'new' | null>(null);
+  const [editingPremium, setEditingPremium] = useState(false);
   const gmc = record.product === 'GMC';
   if (payments.isPending) return <LoadingState label="Loading payments" />;
   if (payments.isError)
@@ -128,10 +139,18 @@ export function PaymentsPanel({ record }: { record: PaymentCase }) {
           </CardDescription>
         </div>
         {writable ? (
-          <Button type="button" onClick={() => setEditing('new')}>
-            <Plus aria-hidden="true" />
-            Record a payment
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {gmc ? (
+              <Button type="button" variant="outline" onClick={() => setEditingPremium(true)}>
+                <Pencil aria-hidden="true" />
+                Edit final premium
+              </Button>
+            ) : null}
+            <Button type="button" onClick={() => setEditing('new')}>
+              <Plus aria-hidden="true" />
+              Record a payment
+            </Button>
+          </div>
         ) : null}
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -214,6 +233,9 @@ export function PaymentsPanel({ record }: { record: PaymentCase }) {
           </div>
         )}
       </CardContent>
+      {editingPremium ? (
+        <FinalPremiumDialog caseId={record.id} onClose={() => setEditingPremium(false)} />
+      ) : null}
       {editing ? (
         <PaymentDialog
           record={record}
@@ -389,5 +411,105 @@ function PaymentDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Corrects the GMC final premium, also after payment: a new version of the final terms (the
+ * earlier one is kept) with the same terms and the reason. GST and the total are worked out by
+ * the system; the payments are then checked against the new total.
+ */
+function FinalPremiumDialog({ caseId, onClose }: { caseId: string; onClose: () => void }) {
+  const final = useQuery(ghiFinalQuery(caseId));
+  return (
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit final premium</DialogTitle>
+          <DialogDescription>
+            The final terms stay as they are; only the premiums change, as a new version. GST and
+            the totals are worked out by the system.
+          </DialogDescription>
+        </DialogHeader>
+        {final.isPending ? (
+          <LoadingState label="Loading the final terms" />
+        ) : final.isError ? (
+          <ErrorState error={final.error} onRetry={() => void final.refetch()} />
+        ) : !final.data.current ? (
+          <p className="text-sm text-muted-foreground">Record the final QCR first.</p>
+        ) : (
+          <PremiumForm caseId={caseId} state={final.data} onClose={onClose} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Each option's final premium and the reason, saved as a new version of the final terms. */
+function PremiumForm({
+  caseId,
+  state,
+  onClose,
+}: {
+  caseId: string;
+  state: GhiFinalQcrState;
+  onClose: () => void;
+}) {
+  const current = state.current!;
+  const premiums = useOptionPremiums(state);
+  const [note, setNote] = useState('');
+  const save = useGhiMutation(
+    caseId,
+    () =>
+      apiFetch(`ghi/cases/${caseId}/final-qcr`, {
+        method: 'POST',
+        body: {
+          ...premiums.body,
+          terms: current.terms,
+          otherTerms: current.otherTerms ?? '',
+          note,
+          attachmentIds: current.attachments.map((file) => file.id),
+        },
+        schema: GhiFinalQcrStateSchema,
+      }),
+    (result) => ({
+      title: 'Final premium updated',
+      description: `Total premium ${inr(result.current?.totalPremium ?? null)}.`,
+    }),
+  );
+  return (
+    <>
+      <div className="grid gap-4">
+        {premiums.fields}
+        <Field label="Why the premium changed">
+          <Textarea
+            rows={2}
+            maxLength={1000}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+        {save.isError ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>
+              {issuesText(save.error) ?? errorMessage(save.error)}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          disabled={!note.trim() || save.isPending}
+          onClick={() => save.mutate(undefined, { onSuccess: onClose })}
+        >
+          {save.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+          Save premium
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

@@ -302,7 +302,7 @@ function QcrView({ qcr }: { qcr: EbQcr }) {
               <TableHead>Asked</TableHead>
               {qcr.columns.map((column) => (
                 <TableHead key={column.quoteId}>
-                  {column.insurerName} (v{column.quoteVersion})
+                  {column.insurerName}
                   {column.lowest ? (
                     <Badge variant="success" className="ml-1">
                       Lowest
@@ -356,23 +356,7 @@ function QcrView({ qcr }: { qcr: EbQcr }) {
                 <TableCell>{row.label}</TableCell>
                 <TableCell>{row.requested}</TableCell>
                 {row.values.map((value, index) => (
-                  <TableCell
-                    key={index}
-                    className={
-                      value.kind === 'DEVIATION'
-                        ? 'text-destructive'
-                        : value.kind === 'MISSING'
-                          ? 'text-warning'
-                          : undefined
-                    }
-                  >
-                    {value.text}
-                    {value.kind === 'DEVIATION'
-                      ? ' (deviation)'
-                      : value.kind === 'MISSING'
-                        ? ' (missing)'
-                        : ''}
-                  </TableCell>
+                  <TableCell key={index}>{value.text}</TableCell>
                 ))}
               </TableRow>
             ))}

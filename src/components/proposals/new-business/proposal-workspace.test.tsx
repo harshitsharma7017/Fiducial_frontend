@@ -482,6 +482,9 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     expect(card).toBeInTheDocument();
     expect(screen.getByText(/EGI\/2025\/42 with Example General, Fort/)).toBeInTheDocument();
     expect(screen.getByText('Renewal')).toBeInTheDocument();
+    // The case header gives the sums insured as the RFQ does: Existing and Proposed Option 1.
+    expect(screen.getByText('Existing Sum Insured')).toBeInTheDocument();
+    expect(screen.getByText('Proposed Sum Insured (Option 1)')).toBeInTheDocument();
     // C-2: the Existing column starts as the copy and can be changed.
     expect(screen.getByLabelText('Insurer')).toHaveValue('Example General, Fort');
     expect(
@@ -493,7 +496,10 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     expect(
       within(otherSections).getByRole('columnheader', { name: 'Existing' }),
     ).toBeInTheDocument();
-    expect(within(otherSections).getByLabelText('Burglary Existing')).toHaveValue('1,50,00,000');
+    // Burglary on a basis: its Existing is last year's Fire contents (all but the building).
+    expect(within(otherSections).getByLabelText('Burglary Existing')).toHaveTextContent(
+      '₹5,00,00,000',
+    );
   });
 
   it('keeps the stepper, the tabs and the next step in step with the stage; closes a case', async () => {
@@ -517,7 +523,10 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     );
     expect(screen.getByRole('tab', { name: 'Quotes, done' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Insurers and RFQ, done' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Client approval' })).toBeInTheDocument();
+    // No client approval tab or step: the approved QCR leads to the placement slip.
+    expect(screen.queryByRole('tab', { name: /Client approval/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Client Approval/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Placement slip' })).toBeInTheDocument();
     // No stage is set by hand: the next step says where it is done.
     expect(screen.queryByRole('button', { name: /^Move to/ })).not.toBeInTheDocument();
     expect(screen.getByText('Next: prepare the QCR and get it approved.')).toBeInTheDocument();
@@ -635,7 +644,8 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(`Existing for ${FIRE_GROUP_LABELS.STOCKS}`)).toBeNull();
     expect(screen.queryByLabelText('Insurer')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Read existing sum insured/ })).toBeNull();
+    // The policy reader is offered on every case type (b844a48); new business still has no
+    // Existing column to fill.
   });
 
   it('a roll over has the Existing column, as a renewal', async () => {

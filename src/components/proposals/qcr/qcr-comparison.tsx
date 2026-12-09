@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleAlert, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -227,27 +227,6 @@ function OptionCard({ qcr, option, renewal }: { qcr: Qcr; option: QcrOption; ren
             </TableFooter>
           </Table>
         </div>
-
-        {columns.some(({ quote }) => (quote?.deviations.length ?? 0) > 0) ? (
-          <section aria-label="Deviations from the RFQ" className="grid gap-2">
-            <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-              <CircleAlert aria-hidden="true" className="size-4 text-warning" />
-              Departs from the RFQ
-            </h3>
-            <ul className="grid gap-1 text-sm">
-              {columns.flatMap(({ insurer, quote }) =>
-                (quote?.deviations ?? []).map((deviation) => (
-                  <li key={`${insurer.insurerId}-${deviation}`}>
-                    <span className="font-medium">
-                      {insurer.company}, {insurer.branch}:
-                    </span>{' '}
-                    {deviation}
-                  </li>
-                )),
-              )}
-            </ul>
-          </section>
-        ) : null}
 
         {option.differences.length > 0 ? (
           <section aria-label="Where the insurers differ" className="grid gap-2">

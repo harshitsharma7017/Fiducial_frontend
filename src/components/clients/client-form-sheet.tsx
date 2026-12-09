@@ -69,6 +69,8 @@ function toFormValues(
       },
       contacts: [],
       natureOfBusiness: '',
+      pan: '',
+      aadhaar: '',
       occupancyCode: '',
     };
   }
@@ -87,6 +89,9 @@ function toFormValues(
       phone: contact.phone ?? '',
     })),
     natureOfBusiness: client.natureOfBusiness ?? '',
+    pan: client.pan ?? '',
+    // The stored Aadhaar number is never sent here: blank keeps it.
+    aadhaar: '',
     occupancyCode: client.occupancy?.tacCode ?? '',
   };
 }
@@ -144,9 +149,14 @@ function ClientForm({
     },
   });
 
+  const [removeAadhaar, setRemoveAadhaar] = useState(false);
   const onSubmit = form.handleSubmit((values) => {
     setGeneralError(null);
-    save.mutate(values);
+    // A client's Aadhaar number stays unless a new one is typed or Remove is chosen.
+    const { aadhaar, ...rest } = values;
+    save.mutate(
+      client && !aadhaar ? { ...rest, ...(removeAadhaar ? { aadhaar: null } : {}) } : values,
+    );
   });
 
   return (
@@ -227,6 +237,71 @@ function ClientForm({
                   own. Leave blank if not known yet: it must be added before a Property proposal can
                   be started, and once recorded it can be changed but not removed.
                 </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="pan"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>PAN (optional)</FormLabel>
+                <FormControl>
+                  <Input
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={10}
+                    placeholder="ABCDE1234F"
+                    className="tabular uppercase"
+                    {...field}
+                    value={field.value ?? ''}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="aadhaar"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Aadhaar number (optional)</FormLabel>
+                <FormControl>
+                  <Input
+                    autoComplete="off"
+                    spellCheck={false}
+                    inputMode="numeric"
+                    maxLength={14}
+                    className="tabular"
+                    placeholder={
+                      client?.aadhaarMasked && !removeAadhaar
+                        ? client.aadhaarMasked
+                        : '1234 5678 9012'
+                    }
+                    {...field}
+                    value={field.value ?? ''}
+                  />
+                </FormControl>
+                <FormDescription>
+                  {client?.aadhaarMasked
+                    ? removeAadhaar
+                      ? 'The Aadhaar number will be removed when you save.'
+                      : 'Kept encrypted and shown masked. Leave blank to keep it; type a new number to change it.'
+                    : 'Kept encrypted and only ever shown masked (last 4 digits).'}
+                </FormDescription>
+                {client?.aadhaarMasked ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto justify-start p-0"
+                    onClick={() => setRemoveAadhaar((value) => !value)}
+                  >
+                    {removeAadhaar ? 'Keep the Aadhaar number' : 'Remove the Aadhaar number'}
+                  </Button>
+                ) : null}
                 <FormMessage />
               </FormItem>
             )}

@@ -6,14 +6,18 @@ import { useFieldArray, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
   GHI_BENEFIT_LABELS,
+  GHI_CUSTOM_BENEFIT_KINDS,
+  GHI_CUSTOM_BENEFIT_KIND_LABELS,
   GHI_WAIVERS,
   MAX_GHI_CUSTOM_BENEFITS,
   type GhiBenefit,
+  type GhiCustomBenefitKind,
 } from '@/shared';
 import { Field } from './case-actions';
-import { YesNo } from './ghi-ui';
+import { BenefitAnswer } from './ghi-ui';
 import type { RequirementsForm as RequirementsFormApi } from './requirements-parts';
 
 /**
@@ -29,6 +33,7 @@ export function BenefitsCard({ form, disabled }: { form: RequirementsFormApi; di
   const kept = (benefit: GhiBenefit) => !removed.includes(benefit);
   const dirty = { shouldDirty: true } as const;
   const [draft, setDraft] = useState('');
+  const [draftKind, setDraftKind] = useState<GhiCustomBenefitKind>('YES_NO');
   const [problem, setProblem] = useState<string | null>(null);
 
   // A benefit of the case's own: named once, then answered like the standard ones.
@@ -47,7 +52,12 @@ export function BenefitsCard({ form, disabled }: { form: RequirementsFormApi; di
       setProblem(`Add at most ${MAX_GHI_CUSTOM_BENEFITS} benefits.`);
       return;
     }
-    own.append({ name, answer: true, note: null });
+    // A yes/no one starts at Yes (it was asked for); an input one starts blank, to be typed.
+    own.append(
+      draftKind === 'INPUT'
+        ? { name, kind: 'INPUT', answer: null, value: '', note: null }
+        : { name, kind: 'YES_NO', answer: true, value: null, note: null },
+    );
     setDraft('');
     setProblem(null);
   };
@@ -109,7 +119,7 @@ export function BenefitsCard({ form, disabled }: { form: RequirementsFormApi; di
           {removable(
             'maternity',
             <div className="grid gap-3 sm:grid-cols-2">
-              <YesNo
+              <BenefitAnswer
                 label={GHI_BENEFIT_LABELS.maternity}
                 disabled={disabled}
                 value={maternity ?? null}
@@ -229,7 +239,19 @@ export function BenefitsCard({ form, disabled }: { form: RequirementsFormApi; di
 
         {disabled ? null : (
           <div className="grid gap-1">
-            <div className="flex max-w-xl gap-2">
+            <div className="flex max-w-2xl gap-2">
+              <NativeSelect
+                aria-label="Type of the new benefit or waiver"
+                className="w-36 shrink-0"
+                value={draftKind}
+                onChange={(event) => setDraftKind(event.target.value as GhiCustomBenefitKind)}
+              >
+                {GHI_CUSTOM_BENEFIT_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {GHI_CUSTOM_BENEFIT_KIND_LABELS[kind]}
+                  </option>
+                ))}
+              </NativeSelect>
               <Input
                 aria-label="Add a benefit or waiver of the case’s own"
                 placeholder="Add a benefit or waiver, e.g. Lasik covered"
@@ -277,7 +299,7 @@ function MaternityAnswer({
 }) {
   const value = useWatch({ control: form.control, name: `maternity.${benefit}` });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS[benefit]}
       disabled={disabled}
       value={value ?? null}
@@ -289,7 +311,7 @@ function MaternityAnswer({
 function PreExisting({ form, disabled }: { form: RequirementsFormApi; disabled: boolean }) {
   const value = useWatch({ control: form.control, name: 'preExistingDiseases.covered' });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS.preExistingDiseases}
       disabled={disabled}
       value={value ?? null}
@@ -309,7 +331,7 @@ function Waiver({
 }) {
   const value = useWatch({ control: form.control, name: `waivers.${waiver}` });
   return (
-    <YesNo
+    <BenefitAnswer
       label={GHI_BENEFIT_LABELS[waiver]}
       disabled={disabled}
       value={value ?? null}
@@ -329,9 +351,24 @@ function OwnAnswer({
   label: string;
   disabled: boolean;
 }) {
+  const kind = useWatch({ control: form.control, name: `customBenefits.${index}.kind` });
   const value = useWatch({ control: form.control, name: `customBenefits.${index}.answer` });
+  if (kind === 'INPUT') {
+    return (
+      <Field label={label}>
+        <Input
+          disabled={disabled}
+          maxLength={500}
+          placeholder="What is asked, e.g. Up to ₹25,000 per eye"
+          {...form.register(`customBenefits.${index}.value`, {
+            setValueAs: (next: unknown) => next ?? '',
+          })}
+        />
+      </Field>
+    );
+  }
   return (
-    <YesNo
+    <BenefitAnswer
       label={label}
       disabled={disabled}
       value={value ?? null}

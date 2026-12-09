@@ -19,11 +19,16 @@ export function StageStepper({
   selected?: Stage;
 }) {
   const currentIndex = STAGES.indexOf(stage);
+  // There is no client approval step any more; a case already at it still shows it.
+  const steps = STAGES.filter(
+    (value) => value !== 'CLIENT_APPROVAL' || stage === 'CLIENT_APPROVAL',
+  );
 
   return (
     <Section title="Progress">
       <ol className="flex items-center gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
-        {STAGES.map((value, index) => {
+        {steps.map((value, position) => {
+          const index = STAGES.indexOf(value);
           const done = index < currentIndex;
           const current = index === currentIndex;
           return (
@@ -51,13 +56,13 @@ export function StageStepper({
                     !current && !done && 'bg-muted',
                   )}
                 >
-                  {done ? <Check className="size-2.5" /> : index + 1}
+                  {done ? <Check className="size-2.5" /> : position + 1}
                 </span>
                 {STAGE_LABELS[value]}
                 {current ? <span className="sr-only"> (current stage)</span> : null}
                 {done ? <span className="sr-only"> (completed)</span> : null}
               </Step>
-              {index < STAGES.length - 1 ? (
+              {position < steps.length - 1 ? (
                 <span aria-hidden="true" className="h-px w-3 bg-border" />
               ) : null}
             </li>
