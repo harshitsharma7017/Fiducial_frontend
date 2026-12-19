@@ -1,7 +1,7 @@
-import { Building2, HeartPulse } from 'lucide-react';
+import { Building2, HeartPulse, Scale } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type LineOfBusiness = 'PROPERTY' | 'EB';
+export type LineOfBusiness = 'PROPERTY' | 'EB' | 'LIABILITY';
 
 const LINES = [
   {
@@ -16,23 +16,39 @@ const LINES = [
     hint: 'Group health (GMC), group personal accident (GPA) and group term life (GTLI).',
     icon: HeartPulse,
   },
+  {
+    value: 'LIABILITY',
+    label: 'Liability',
+    hint: 'Public, product, CGL, D&O, professional indemnity, E&O, and cyber & crime.',
+    icon: Scale,
+  },
 ] as const;
 
 /**
- * Chooses the line of business of a new case (Requirement 1.1): Property or Employee Benefits,
- * neither chosen at first. Each line has its own form, so the Property form stays as it is.
+ * Chooses the line of business of a new case (Requirement 1.1): Property, Employee Benefits or
+ * Liability, as the user may create them, none chosen at first. Each line has its own form, so the
+ * Property form stays as it is.
  */
 export function LineOfBusinessChoice({
   value,
   onChange,
+  lines,
 }: {
   value: LineOfBusiness | null;
   onChange: (value: LineOfBusiness) => void;
+  /** The lines offered; all by default. */
+  lines?: readonly LineOfBusiness[];
 }) {
+  const offered = LINES.filter((line) => !lines || lines.includes(line.value));
   return (
-    <fieldset className="mb-6 grid max-w-3xl gap-2 sm:grid-cols-2">
+    <fieldset
+      className={cn(
+        'mb-6 grid gap-2 sm:grid-cols-2',
+        offered.length > 2 ? 'max-w-5xl lg:grid-cols-3' : 'max-w-3xl',
+      )}
+    >
       <legend className="mb-2 text-sm font-medium">Line of business</legend>
-      {LINES.map((line) => {
+      {offered.map((line) => {
         const checked = value === line.value;
         const Icon = line.icon;
         return (

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { DemoModeGate } from '@/components/demo-mode-gate';
 import { NewCaseChooser } from '@/components/eb/new-case-chooser';
+import { NewLiabilityForm } from '@/components/liability/new-liability-form';
 import { LineOfBusinessChoice, type LineOfBusiness } from '@/components/ghi/line-of-business';
 import { PageHeader } from '@/components/page-header';
 import { NewProposalForm } from '@/components/proposals/new-business/new-proposal-form';
@@ -10,14 +11,21 @@ import { AccessDeniedState } from '@/components/states';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { parseType } from '@/lib/proposal-params';
 import { useUrlSearchParams } from '@/lib/use-url-search-params';
-import { EB_PRODUCTS, casePermission, hasPermission, isEbProduct } from '@/shared';
+import {
+  EB_PRODUCTS,
+  casePermission,
+  hasPermission,
+  isEbProduct,
+  liabilityProductOfSlug,
+} from '@/shared';
 
 /**
  * Creates a case (D-1): new business, or a renewal that starts from last year's policy (D-2).
  * ?type=existing opens it as a renewal (Start renewal), ?type=rollover as a roll over. New business starts with the line of
- * business (Requirement 1.1): Property, or Employee Benefits (GMC, GPA, GTLI), as the user may
- * create them; a user who may create only one line goes straight to its form.
- * ?line=eb&product=GPA opens Employee Benefits with the product chosen (the lists' New case).
+ * business (Requirement 1.1): Property, Employee Benefits (GMC, GPA, GTLI) or Liability, as the
+ * user may create them; a user who may create only one line goes straight to its form.
+ * ?line=eb&product=GPA opens Employee Benefits with the product chosen (the lists' New case), and
+ * ?line=liability&product=cgl Liability with the policy chosen.
  */
 export function NewProposalView({ serverSearch }: { serverSearch: string }) {
   const { params } = useUrlSearchParams(serverSearch);
@@ -29,12 +37,19 @@ export function NewProposalView({ serverSearch }: { serverSearch: string }) {
   const canEb = EB_PRODUCTS.some((product) =>
     hasPermission(permissions, casePermission(product, 'create')),
   );
+  const canLiability = hasPermission(permissions, 'liability.create');
+  const lines: LineOfBusiness[] = [
+    ...(canProperty ? (['PROPERTY'] as const) : []),
+    ...(canEb ? (['EB'] as const) : []),
+    ...(canLiability ? (['LIABILITY'] as const) : []),
+  ];
   const product = params.get('product');
-  const [line, setLine] = useState<LineOfBusiness | null>(
-    params.get('line') === 'eb' ? 'EB' : null,
-  );
+  const [line, setLine] = useState<LineOfBusiness | null>(() => {
+    const asked = params.get('line');
+    return asked === 'eb' ? 'EB' : asked === 'liability' ? 'LIABILITY' : null;
+  });
   const shown: LineOfBusiness | null =
-    canProperty && canEb ? line : canProperty ? 'PROPERTY' : 'EB';
+    lines.length > 1 ? (line && lines.includes(line) ? line : null) : (lines[0] ?? null);
   const denied = (
     <AccessDeniedState description="A Relationship Manager or Admin starts proposals and renewals." />
   );
@@ -64,14 +79,19 @@ export function NewProposalView({ serverSearch }: { serverSearch: string }) {
           ) : (
             denied
           )
-        ) : !canProperty && !canEb ? (
+        ) : lines.length === 0 ? (
           denied
         ) : (
           <>
-            {canProperty && canEb ? <LineOfBusinessChoice value={line} onChange={setLine} /> : null}
+            {lines.length > 1 ? (
+              <LineOfBusinessChoice value={shown} onChange={setLine} lines={lines} />
+            ) : null}
             {shown === 'PROPERTY' ? <NewProposalForm key="NEW" initialType="NEW" /> : null}
             {shown === 'EB' ? (
               <NewCaseChooser initialProduct={isEbProduct(product) ? product : null} />
+            ) : null}
+            {shown === 'LIABILITY' ? (
+              <NewLiabilityForm initialProduct={liabilityProductOfSlug(product)} />
             ) : null}
           </>
         )}
