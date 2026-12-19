@@ -469,7 +469,7 @@ function PolicyFact({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-function ClientSearch({ onChoose }: { onChoose: (client: Client) => void }) {
+export function ClientSearch({ onChoose }: { onChoose: (client: Client) => void }) {
   const searchId = useId();
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search.trim(), 250);

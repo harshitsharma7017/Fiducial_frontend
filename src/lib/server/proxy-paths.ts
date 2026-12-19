@@ -27,6 +27,8 @@ const ALLOWED_AREAS = new Set([
   'eb',
   // Workmen compensation cases, their Data Sheet, quotes and documents.
   'wc',
+  // Liability cases (public, product, CGL, D&O, PI, E&O, cyber), templates and documents.
+  'liability',
   // The Family Plan Master.
   'family-plans',
   // The Age Band Master (N4).

@@ -14,8 +14,14 @@ import {
 } from '@/components/ui/breadcrumb';
 import { useProposal } from '@/lib/api/proposals';
 import { clientQuery } from '@/lib/client-query';
+import { liabilityCaseQuery } from '@/lib/liability/api';
 import { wcCaseQuery } from '@/lib/wc/api';
 import { cn } from '@/lib/utils';
+import {
+  LIABILITY_PRODUCT_LABELS,
+  LIABILITY_PRODUCT_SLUGS,
+  liabilityProductOfSlug,
+} from '@/shared';
 import { NAV_GROUPS } from './nav-config';
 
 /** The proposal id for a `/proposals/{id}` route (not `/proposals/new`), else null. */
@@ -28,6 +34,11 @@ function proposalIdFromPath(pathname: string): string | null {
 /** The case id for a `/wc/{id}` route (not `/wc/new`), else null. */
 function wcCaseIdFromPath(pathname: string): string | null {
   return /^\/wc\/([a-f0-9]{24})$/i.exec(pathname)?.[1] ?? null;
+}
+
+/** The case id for a `/liability/{id}` route (not `/liability/new`), else null. */
+function liabilityCaseIdFromPath(pathname: string): string | null {
+  return /^\/liability\/([a-f0-9]{24})$/i.exec(pathname)?.[1] ?? null;
 }
 
 /** The client id for a `/masters/clients/{id}` route, else null. */
@@ -88,6 +99,22 @@ export function breadcrumbTrail(
     ];
   }
 
+  // Liability: one nav entry per policy (?product=); a case's crumb is its client.
+  if (pathname === '/liability' || pathname.startsWith('/liability/')) {
+    const product = liabilityProductOfSlug(search.get('product'));
+    const list = product
+      ? {
+          label: LIABILITY_PRODUCT_LABELS[product],
+          href: `/liability?product=${LIABILITY_PRODUCT_SLUGS[product]}`,
+        }
+      : { label: 'All cases', href: '/liability' };
+    if (pathname === '/liability') return [{ label: 'Liability' }, { label: list.label }];
+    if (pathname === '/liability/new') {
+      return [{ label: 'Liability' }, list, { label: 'New case' }];
+    }
+    return [{ label: 'Liability', href: '/liability' }, { label: detailLabel ?? 'Case' }];
+  }
+
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       if (!item.href || item.activeParam) continue;
@@ -120,7 +147,17 @@ export function Breadcrumbs({ className }: { className?: string }) {
   const wcCaseId = wcCaseIdFromPath(pathname);
   const wcCase = useQuery({ ...wcCaseQuery(wcCaseId ?? ''), enabled: false });
   const wcLabel = wcCaseId ? wcCase.data?.client.name : undefined;
-  const trail = breadcrumbTrail(pathname, search, proposalLabel ?? clientLabel ?? wcLabel);
+  const liabilityCaseId = liabilityCaseIdFromPath(pathname);
+  const liabilityCase = useQuery({
+    ...liabilityCaseQuery(liabilityCaseId ?? ''),
+    enabled: false,
+  });
+  const liabilityLabel = liabilityCaseId ? liabilityCase.data?.client.name : undefined;
+  const trail = breadcrumbTrail(
+    pathname,
+    search,
+    proposalLabel ?? clientLabel ?? wcLabel ?? liabilityLabel,
+  );
   if (trail.length === 0) return <div className={className} />;
 
   return (

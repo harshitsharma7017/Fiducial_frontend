@@ -7,6 +7,8 @@ import {
   FileSpreadsheet,
   FileText,
   FileUp,
+  Factory,
+  Gavel,
   HardHat,
   HeartPulse,
   History,
@@ -26,6 +28,8 @@ import {
   Settings,
   ShieldCheck,
   ShieldPlus,
+  ShieldAlert,
+  Store,
   Stethoscope,
   TrendingUp,
   Umbrella,
@@ -201,6 +205,61 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
+    // The liability lines: one entry per policy, each listing its cases (/liability?product=).
+    title: 'Liability',
+    items: [
+      {
+        label: 'Public Liability',
+        href: '/liability?product=public',
+        icon: Store,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'public', isDefault: true },
+      },
+      {
+        label: 'Product Liability',
+        href: '/liability?product=product',
+        icon: Package,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'product' },
+      },
+      {
+        label: 'Commercial General Liability (CGL)',
+        href: '/liability?product=cgl',
+        icon: Factory,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'cgl' },
+      },
+      {
+        label: 'Directors & Officers (D&O)',
+        href: '/liability?product=d-and-o',
+        icon: BriefcaseBusiness,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'd-and-o' },
+      },
+      {
+        label: 'Professional Indemnity (PI)',
+        href: '/liability?product=pi',
+        icon: Scale,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'pi' },
+      },
+      {
+        label: 'Errors & Omissions (E&O)',
+        href: '/liability?product=e-and-o',
+        icon: Gavel,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'e-and-o' },
+      },
+      {
+        label: 'Cyber & Crime',
+        href: '/liability?product=cyber',
+        icon: ShieldAlert,
+        permission: 'liability.view',
+        activeParam: { name: 'product', value: 'cyber' },
+      },
+    ],
+  },
+  {
     title: 'Claims',
     items: [
       // Group health claims; hidden from Read-only users (medical information).
@@ -258,15 +317,16 @@ function pathOf(href: string): string {
 
 /** Pages outside the navigation, with the permission each needs. */
 const OTHER_PAGES: readonly { path: string; permission: PagePermission }[] = [
-  // A new case: Property or an Employee Benefits product, as the user may create them.
+  // A new case: Property, an Employee Benefits product or Liability, as the user may create them.
   {
     path: '/proposals/new',
-    permission: ['property.create', 'gmc.create', 'gpa.create', 'gtli.create'],
+    permission: ['property.create', 'gmc.create', 'gpa.create', 'gtli.create', 'liability.create'],
   },
   { path: '/proposals/deleted', permission: 'property.delete' },
   // A new Employee Benefits case (GMC unless ?product= names another).
   { path: '/ghi/new', permission: ['gmc.create', 'gpa.create', 'gtli.create'] },
   { path: '/wc/new', permission: 'wc.create' },
+  { path: '/liability/new', permission: 'liability.create' },
   { path: '/claims/new', permission: 'claims.create' },
   { path: '/claims/links', permission: 'claims.links' },
   { path: '/claims/settings', permission: 'claims.settings' },

@@ -17,6 +17,16 @@ const BENEFITS = [
   'GTLI (Term Life)',
   'WC (Workmen Compensation)',
 ];
+// The liability lines, one entry per policy (liability.view, mapped from proposals.view).
+const LIABILITY = [
+  'Public Liability',
+  'Product Liability',
+  'Commercial General Liability (CGL)',
+  'Directors & Officers (D&O)',
+  'Professional Indemnity (PI)',
+  'Errors & Omissions (E&O)',
+  'Cyber & Crime',
+];
 // Claims and the claims analysis need claims permissions, so not for Read-only users (claims hold
 // medical information); the renewal analysis needs renewal_analysis.view.
 const CLAIMS_AND_REPORTS = ['Claims', 'Claims analysis', 'Renewal analysis'];
@@ -37,8 +47,22 @@ const MASTERS = [
   'Family plans',
   'Age bands',
 ];
-const WORKING_ROLE = [...OVERVIEW, ...MASTERS, ...WORKFLOW, ...BENEFITS, ...CLAIMS_AND_REPORTS];
-const VIEW_ONLY = [...OVERVIEW, ...MASTERS, ...WORKFLOW, ...BENEFITS, 'Renewal analysis'];
+const WORKING_ROLE = [
+  ...OVERVIEW,
+  ...MASTERS,
+  ...WORKFLOW,
+  ...BENEFITS,
+  ...LIABILITY,
+  ...CLAIMS_AND_REPORTS,
+];
+const VIEW_ONLY = [
+  ...OVERVIEW,
+  ...MASTERS,
+  ...WORKFLOW,
+  ...BENEFITS,
+  ...LIABILITY,
+  'Renewal analysis',
+];
 // Import data needs an import permission: Admins and Relationship Managers (clients.import).
 const MASTERS_WITH_IMPORT = MASTERS.toSpliced(
   MASTERS.indexOf('Email templates') + 1,
@@ -52,6 +76,7 @@ const CLIENT_OWNER = [
   ...MASTERS_WITH_IMPORT,
   ...WORKFLOW,
   ...BENEFITS,
+  ...LIABILITY,
   ...CLAIMS_AND_REPORTS,
 ];
 
@@ -110,7 +135,10 @@ describe('pagePermission', () => {
     ['/dashboard', 'property.view'],
     ['/proposals', 'property.view'],
     ['/proposals/prp-0101', 'property.view'],
-    ['/proposals/new', ['property.create', 'gmc.create', 'gpa.create', 'gtli.create']],
+    [
+      '/proposals/new',
+      ['property.create', 'gmc.create', 'gpa.create', 'gtli.create', 'liability.create'],
+    ],
     ['/proposals/deleted', 'property.delete'],
     ['/rfq', 'property.view'],
     ['/masters/occupancy', 'masters.view'],
@@ -141,6 +169,9 @@ describe('pagePermission', () => {
     ['/claims/tpa/formats', 'claims.tpa_manage'],
     ['/claims-analysis', 'claims_analysis.view'],
     ['/renewal', 'renewal_analysis.view'],
+    ['/liability', 'liability.view'],
+    ['/liability/0123456789abcdef01234567', 'liability.view'],
+    ['/liability/new', 'liability.create'],
     ['/users', 'users.view'],
     ['/roles', 'roles.view'],
     ['/audit', 'audit.view'],

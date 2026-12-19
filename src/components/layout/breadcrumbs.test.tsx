@@ -69,6 +69,22 @@ describe('breadcrumbTrail', () => {
     expect(breadcrumbTrail(path, new URLSearchParams()).at(-1)).toEqual({ label: 'Details' });
   });
 
+  it('names the liability policy listed, and a case by its client', () => {
+    expect(trail('/liability', 'product=cgl')).toEqual([
+      'Liability',
+      'Commercial General Liability (CGL)',
+    ]);
+    expect(trail('/liability')).toEqual(['Liability', 'All cases']);
+    expect(trail('/liability/new', 'product=cyber')).toEqual([
+      'Liability',
+      'Cyber & Crime -> /liability?product=cyber',
+      'New case',
+    ]);
+    expect(
+      breadcrumbTrail('/liability/0123456789abcdef01234567', new URLSearchParams(), 'Acme Ltd'),
+    ).toEqual([{ label: 'Liability', href: '/liability' }, { label: 'Acme Ltd' }]);
+  });
+
   it('is empty for unknown routes', () => {
     expect(trail('/somewhere')).toEqual([]);
   });
