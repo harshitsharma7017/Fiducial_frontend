@@ -3,9 +3,13 @@
 import { ChevronRight } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { liabilityCellKey, type LiabilityQuestionnaireForm } from '@/shared';
+import {
+  liabilityCellKey,
+  type LiabilityQuestionnaireForm,
+  type SpecialtyQuestionnaireForm,
+} from '@/shared';
 
-type Prefill = 'insured' | 'website' | 'business' | 'period';
+type Prefill = 'insured' | 'website' | 'business' | 'period' | 'address';
 
 /**
  * The product's proposal form (the workbook's Data Sheet tabs): every question and table of the
@@ -19,11 +23,11 @@ export function Questionnaire({
   disabled,
   prefills,
 }: {
-  forms: readonly LiabilityQuestionnaireForm[];
+  forms: readonly (LiabilityQuestionnaireForm | SpecialtyQuestionnaireForm)[];
   answers: Readonly<Record<string, string>>;
   onChange: (key: string, value: string) => void;
   disabled: boolean;
-  prefills: Readonly<Record<Prefill, string>>;
+  prefills: Readonly<Partial<Record<Prefill, string>>>;
 }) {
   return (
     <div className="grid gap-3">

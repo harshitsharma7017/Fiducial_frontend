@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DemoModeGate } from '@/components/demo-mode-gate';
 import { NewCaseChooser } from '@/components/eb/new-case-chooser';
 import { NewLiabilityForm } from '@/components/liability/new-liability-form';
+import { NewSpecialtyForm } from '@/components/specialty/new-specialty-form';
 import { LineOfBusinessChoice, type LineOfBusiness } from '@/components/ghi/line-of-business';
 import { PageHeader } from '@/components/page-header';
 import { NewProposalForm } from '@/components/proposals/new-business/new-proposal-form';
@@ -17,15 +18,26 @@ import {
   hasPermission,
   isEbProduct,
   liabilityProductOfSlug,
+  specialtyProductOfSlug,
 } from '@/shared';
+
+/** The Engineering, Marine and Miscellaneous lines, by their ?line= value. */
+const SPECIALTY_LINE_PARAMS = {
+  engineering: 'ENGINEERING',
+  marine: 'MARINE',
+  misc: 'MISC',
+} as const;
+const isSpecialtyLine = (line: LineOfBusiness | null): line is 'ENGINEERING' | 'MARINE' | 'MISC' =>
+  line === 'ENGINEERING' || line === 'MARINE' || line === 'MISC';
 
 /**
  * Creates a case (D-1): new business, or a renewal that starts from last year's policy (D-2).
  * ?type=existing opens it as a renewal (Start renewal), ?type=rollover as a roll over. New business starts with the line of
- * business (Requirement 1.1): Property, Employee Benefits (GMC, GPA, GTLI) or Liability, as the
- * user may create them; a user who may create only one line goes straight to its form.
- * ?line=eb&product=GPA opens Employee Benefits with the product chosen (the lists' New case), and
- * ?line=liability&product=cgl Liability with the policy chosen.
+ * business (Requirement 1.1): Property, Employee Benefits (GMC, GPA, GTLI), Liability,
+ * Engineering, Marine or Miscellaneous, as the user may create them; a user who may create only one
+ * line goes straight to its form. ?line=eb&product=GPA opens Employee Benefits with the product
+ * chosen (the lists' New case), ?line=liability&product=cgl Liability with the policy chosen, and
+ * ?line=marine&product=marine-stop a Marine policy.
  */
 export function NewProposalView({ serverSearch }: { serverSearch: string }) {
   const { params } = useUrlSearchParams(serverSearch);
@@ -38,14 +50,19 @@ export function NewProposalView({ serverSearch }: { serverSearch: string }) {
     hasPermission(permissions, casePermission(product, 'create')),
   );
   const canLiability = hasPermission(permissions, 'liability.create');
+  const canSpecialty = hasPermission(permissions, 'specialty.create');
   const lines: LineOfBusiness[] = [
     ...(canProperty ? (['PROPERTY'] as const) : []),
     ...(canEb ? (['EB'] as const) : []),
     ...(canLiability ? (['LIABILITY'] as const) : []),
+    ...(canSpecialty ? (['ENGINEERING', 'MARINE', 'MISC'] as const) : []),
   ];
   const product = params.get('product');
   const [line, setLine] = useState<LineOfBusiness | null>(() => {
     const asked = params.get('line');
+    if (asked && asked in SPECIALTY_LINE_PARAMS) {
+      return SPECIALTY_LINE_PARAMS[asked as keyof typeof SPECIALTY_LINE_PARAMS];
+    }
     return asked === 'eb' ? 'EB' : asked === 'liability' ? 'LIABILITY' : null;
   });
   const shown: LineOfBusiness | null =
@@ -92,6 +109,13 @@ export function NewProposalView({ serverSearch }: { serverSearch: string }) {
             ) : null}
             {shown === 'LIABILITY' ? (
               <NewLiabilityForm initialProduct={liabilityProductOfSlug(product)} />
+            ) : null}
+            {isSpecialtyLine(shown) ? (
+              <NewSpecialtyForm
+                key={shown}
+                line={shown}
+                initialProduct={specialtyProductOfSlug(product)}
+              />
             ) : null}
           </>
         )}

@@ -85,6 +85,22 @@ describe('breadcrumbTrail', () => {
     ).toEqual([{ label: 'Liability', href: '/liability' }, { label: 'Acme Ltd' }]);
   });
 
+  it('names the line and policy of an Engineering, Marine or Miscellaneous list', () => {
+    expect(trail('/specialty', 'product=marine-stop')).toEqual([
+      'Marine',
+      'Marine Sales Turnover Policy (STOP)',
+    ]);
+    expect(trail('/specialty', 'line=misc')).toEqual(['Miscellaneous', 'All cases']);
+    expect(trail('/specialty/new', 'product=cpm')).toEqual([
+      'Engineering',
+      'Contractor’s Plant & Machinery (CPM) -> /specialty?product=cpm',
+      'New case',
+    ]);
+    expect(
+      breadcrumbTrail('/specialty/0123456789abcdef01234567', new URLSearchParams(), 'Acme Ltd'),
+    ).toEqual([{ label: 'Cases', href: '/specialty' }, { label: 'Acme Ltd' }]);
+  });
+
   it('is empty for unknown routes', () => {
     expect(trail('/somewhere')).toEqual([]);
   });
