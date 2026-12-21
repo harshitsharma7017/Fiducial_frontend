@@ -27,6 +27,19 @@ const LIABILITY = [
   'Errors & Omissions (E&O)',
   'Cyber & Crime',
 ];
+// Engineering, Marine and Miscellaneous, one entry per policy (specialty.view, mapped likewise).
+const SPECIALTY = [
+  'Contractor’s / Erection All Risk (CAR / EAR)',
+  'Contractor’s Plant & Machinery (CPM)',
+  'Marine Open Policy (MOP)',
+  'Marine Sales Turnover Policy (STOP)',
+  'Marine Specific Voyage',
+  'Custom Duty Package',
+  'House Holder',
+  'Jeweller’s Block',
+  'Event',
+  'Golfer’s Indemnity',
+];
 // Claims and the claims analysis need claims permissions, so not for Read-only users (claims hold
 // medical information); the renewal analysis needs renewal_analysis.view.
 const CLAIMS_AND_REPORTS = ['Claims', 'Claims analysis', 'Renewal analysis'];
@@ -53,6 +66,7 @@ const WORKING_ROLE = [
   ...WORKFLOW,
   ...BENEFITS,
   ...LIABILITY,
+  ...SPECIALTY,
   ...CLAIMS_AND_REPORTS,
 ];
 const VIEW_ONLY = [
@@ -61,6 +75,7 @@ const VIEW_ONLY = [
   ...WORKFLOW,
   ...BENEFITS,
   ...LIABILITY,
+  ...SPECIALTY,
   'Renewal analysis',
 ];
 // Import data needs an import permission: Admins and Relationship Managers (clients.import).
@@ -77,6 +92,7 @@ const CLIENT_OWNER = [
   ...WORKFLOW,
   ...BENEFITS,
   ...LIABILITY,
+  ...SPECIALTY,
   ...CLAIMS_AND_REPORTS,
 ];
 
@@ -137,7 +153,14 @@ describe('pagePermission', () => {
     ['/proposals/prp-0101', 'property.view'],
     [
       '/proposals/new',
-      ['property.create', 'gmc.create', 'gpa.create', 'gtli.create', 'liability.create'],
+      [
+        'property.create',
+        'gmc.create',
+        'gpa.create',
+        'gtli.create',
+        'liability.create',
+        'specialty.create',
+      ],
     ],
     ['/proposals/deleted', 'property.delete'],
     ['/rfq', 'property.view'],
@@ -172,6 +195,9 @@ describe('pagePermission', () => {
     ['/liability', 'liability.view'],
     ['/liability/0123456789abcdef01234567', 'liability.view'],
     ['/liability/new', 'liability.create'],
+    ['/specialty', 'specialty.view'],
+    ['/specialty/0123456789abcdef01234567', 'specialty.view'],
+    ['/specialty/new', 'specialty.create'],
     ['/users', 'users.view'],
     ['/roles', 'roles.view'],
     ['/audit', 'audit.view'],

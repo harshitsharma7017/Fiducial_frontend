@@ -64,6 +64,7 @@ export function TermsEditor({
   max,
   suggestions,
   masterAddons,
+  newProposed = 'Required',
 }: {
   /** "coverage", "deductible" or "exclusion", for the buttons and the boxes' names. */
   noun: string;
@@ -77,6 +78,8 @@ export function TermsEditor({
   suggestions: readonly TermSuggestion[];
   /** The product's active add-on master covers and the sub-heading they go under (coverages). */
   masterAddons?: { names: readonly string[]; group: string };
+  /** The proposed value of a line typed for the case ("Required"; blank for an excess). */
+  newProposed?: string | null;
 }) {
   const listId = useId();
   const statusId = useId();
@@ -124,7 +127,7 @@ export function TermsEditor({
     }
     // A default of the client's format comes back as it was; anything else is the case's own.
     const known = suggestions.find((item) => key(item.label) === key(text));
-    if (append(known ?? { group: group || null, label: text, proposed: 'Required' })) {
+    if (append(known ?? { group: group || null, label: text, proposed: newProposed })) {
       setLabel('');
       setProblem(null);
     }

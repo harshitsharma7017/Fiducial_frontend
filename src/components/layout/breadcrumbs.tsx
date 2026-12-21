@@ -15,12 +15,20 @@ import {
 import { useProposal } from '@/lib/api/proposals';
 import { clientQuery } from '@/lib/client-query';
 import { liabilityCaseQuery } from '@/lib/liability/api';
+import { specialtyCaseQuery } from '@/lib/specialty/api';
 import { wcCaseQuery } from '@/lib/wc/api';
 import { cn } from '@/lib/utils';
 import {
   LIABILITY_PRODUCT_LABELS,
   LIABILITY_PRODUCT_SLUGS,
   liabilityProductOfSlug,
+  SPECIALTY_LINE_LABELS,
+  SPECIALTY_LINE_SLUGS,
+  SPECIALTY_PRODUCT_LABELS,
+  SPECIALTY_PRODUCT_LINES,
+  SPECIALTY_PRODUCT_SLUGS,
+  specialtyLineOfSlug,
+  specialtyProductOfSlug,
 } from '@/shared';
 import { NAV_GROUPS } from './nav-config';
 
@@ -34,6 +42,11 @@ function proposalIdFromPath(pathname: string): string | null {
 /** The case id for a `/wc/{id}` route (not `/wc/new`), else null. */
 function wcCaseIdFromPath(pathname: string): string | null {
   return /^\/wc\/([a-f0-9]{24})$/i.exec(pathname)?.[1] ?? null;
+}
+
+/** The case id for a `/specialty/{id}` route (not `/specialty/new`), else null. */
+function specialtyCaseIdFromPath(pathname: string): string | null {
+  return /^\/specialty\/([a-f0-9]{24})$/i.exec(pathname)?.[1] ?? null;
 }
 
 /** The case id for a `/liability/{id}` route (not `/liability/new`), else null. */
@@ -115,6 +128,27 @@ export function breadcrumbTrail(
     return [{ label: 'Liability', href: '/liability' }, { label: detailLabel ?? 'Case' }];
   }
 
+  // Engineering, Marine and Miscellaneous: the line, then the policy (?product=) or all its cases
+  // (?line=); a case's crumb is its client.
+  if (pathname === '/specialty' || pathname.startsWith('/specialty/')) {
+    const product = specialtyProductOfSlug(search.get('product'));
+    const line = product
+      ? SPECIALTY_PRODUCT_LINES[product]
+      : specialtyLineOfSlug(search.get('line'));
+    const group = line ? SPECIALTY_LINE_LABELS[line] : 'Engineering, Marine & Misc.';
+    const list = product
+      ? {
+          label: SPECIALTY_PRODUCT_LABELS[product],
+          href: `/specialty?product=${SPECIALTY_PRODUCT_SLUGS[product]}`,
+        }
+      : line
+        ? { label: 'All cases', href: `/specialty?line=${SPECIALTY_LINE_SLUGS[line]}` }
+        : { label: 'All cases', href: '/specialty' };
+    if (pathname === '/specialty') return [{ label: group }, { label: list.label }];
+    if (pathname === '/specialty/new') return [{ label: group }, list, { label: 'New case' }];
+    return [{ label: 'Cases', href: '/specialty' }, { label: detailLabel ?? 'Case' }];
+  }
+
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       if (!item.href || item.activeParam) continue;
@@ -153,10 +187,16 @@ export function Breadcrumbs({ className }: { className?: string }) {
     enabled: false,
   });
   const liabilityLabel = liabilityCaseId ? liabilityCase.data?.client.name : undefined;
+  const specialtyCaseId = specialtyCaseIdFromPath(pathname);
+  const specialtyCase = useQuery({
+    ...specialtyCaseQuery(specialtyCaseId ?? ''),
+    enabled: false,
+  });
+  const specialtyLabel = specialtyCaseId ? specialtyCase.data?.client.name : undefined;
   const trail = breadcrumbTrail(
     pathname,
     search,
-    proposalLabel ?? clientLabel ?? wcLabel ?? liabilityLabel,
+    proposalLabel ?? clientLabel ?? wcLabel ?? liabilityLabel ?? specialtyLabel,
   );
   if (trail.length === 0) return <div className={className} />;
 

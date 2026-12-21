@@ -29,6 +29,8 @@ const ALLOWED_AREAS = new Set([
   'wc',
   // Liability cases (public, product, CGL, D&O, PI, E&O, cyber), templates and documents.
   'liability',
+  // Engineering, Marine and Miscellaneous cases (CAR / EAR, CPM, Marine, Custom Duty…).
+  'specialty',
   // The Family Plan Master.
   'family-plans',
   // The Age Band Master (N4).

@@ -45,12 +45,15 @@ beforeEach(() => {
 });
 
 describe('New proposal: line of business', { timeout: 20_000 }, () => {
-  it('offers Property, Employee Benefits and Liability, and opens the liability form', async () => {
+  it('offers every line the user may create, and opens the liability form', async () => {
     const user = renderView();
     const group = screen.getByRole('group', { name: 'Line of business' });
     expect(group).toHaveTextContent('Property');
     expect(group).toHaveTextContent('Employee Benefits');
     expect(group).toHaveTextContent('Liability');
+    expect(group).toHaveTextContent('Engineering');
+    expect(group).toHaveTextContent('Marine');
+    expect(group).toHaveTextContent('Miscellaneous');
     await user.click(screen.getByRole('radio', { name: /Liability/ }));
     expect(screen.getByRole('radio', { name: /Commercial General Liability/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Create case' })).toBeVisible();
@@ -61,6 +64,19 @@ describe('New proposal: line of business', { timeout: 20_000 }, () => {
     renderView('?line=liability&product=cgl');
     window.history.pushState({}, '', '/');
     expect(screen.getByRole('radio', { name: /Commercial General Liability/ })).toBeChecked();
+  });
+
+  it('opens Marine with its own policies only, and the policy chosen from the link', async () => {
+    window.history.pushState({}, '', '/proposals/new?line=marine&product=marine-stop');
+    const user = renderView('?line=marine&product=marine-stop');
+    window.history.pushState({}, '', '/');
+    expect(screen.getByRole('radio', { name: /Marine Sales Turnover Policy/ })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: /House Holder/ })).toBeNull();
+    // Specific Voyage is always new business: renewal is not offered.
+    await user.click(screen.getByRole('radio', { name: /Marine Specific Voyage/ }));
+    expect(screen.queryByRole('radio', { name: /Renewal/ })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /^Miscellaneous/ }));
+    expect(screen.getByRole('radio', { name: /Jeweller’s Block/ })).toBeVisible();
   });
 
   it('goes straight to the liability form for a user who may create only liability cases', () => {

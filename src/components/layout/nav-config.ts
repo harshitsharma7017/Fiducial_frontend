@@ -35,6 +35,16 @@ import {
   Umbrella,
   UserCog,
   UsersRound,
+  Anchor,
+  Construction,
+  Flag,
+  Forklift,
+  Gem,
+  House,
+  PartyPopper,
+  Ship,
+  ShipWheel,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 import { hasAnyPermission, type Permission } from '@/shared';
@@ -260,6 +270,93 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
+    // Engineering, Marine and Miscellaneous: one entry per policy, each listing its cases
+    // (/specialty?product=).
+    title: 'Engineering',
+    items: [
+      {
+        label: 'Contractor’s / Erection All Risk (CAR / EAR)',
+        href: '/specialty?product=car-ear',
+        icon: Construction,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'car-ear', isDefault: true },
+      },
+      {
+        label: 'Contractor’s Plant & Machinery (CPM)',
+        href: '/specialty?product=cpm',
+        icon: Forklift,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'cpm' },
+      },
+    ],
+  },
+  {
+    title: 'Marine',
+    items: [
+      {
+        label: 'Marine Open Policy (MOP)',
+        href: '/specialty?product=marine-open',
+        icon: Ship,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'marine-open' },
+      },
+      {
+        label: 'Marine Sales Turnover Policy (STOP)',
+        href: '/specialty?product=marine-stop',
+        icon: ShipWheel,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'marine-stop' },
+      },
+      {
+        label: 'Marine Specific Voyage',
+        href: '/specialty?product=marine-specific',
+        icon: Anchor,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'marine-specific' },
+      },
+    ],
+  },
+  {
+    title: 'Miscellaneous',
+    items: [
+      {
+        label: 'Custom Duty Package',
+        href: '/specialty?product=custom-duty',
+        icon: Warehouse,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'custom-duty' },
+      },
+      {
+        label: 'House Holder',
+        href: '/specialty?product=house-holder',
+        icon: House,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'house-holder' },
+      },
+      {
+        label: 'Jeweller’s Block',
+        href: '/specialty?product=jewellers-block',
+        icon: Gem,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'jewellers-block' },
+      },
+      {
+        label: 'Event',
+        href: '/specialty?product=event',
+        icon: PartyPopper,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'event' },
+      },
+      {
+        label: 'Golfer’s Indemnity',
+        href: '/specialty?product=golfer',
+        icon: Flag,
+        permission: 'specialty.view',
+        activeParam: { name: 'product', value: 'golfer' },
+      },
+    ],
+  },
+  {
     title: 'Claims',
     items: [
       // Group health claims; hidden from Read-only users (medical information).
@@ -317,16 +414,25 @@ function pathOf(href: string): string {
 
 /** Pages outside the navigation, with the permission each needs. */
 const OTHER_PAGES: readonly { path: string; permission: PagePermission }[] = [
-  // A new case: Property, an Employee Benefits product or Liability, as the user may create them.
+  // A new case: Property, an Employee Benefits product, Liability, Engineering, Marine or
+  // Miscellaneous, as the user may create them.
   {
     path: '/proposals/new',
-    permission: ['property.create', 'gmc.create', 'gpa.create', 'gtli.create', 'liability.create'],
+    permission: [
+      'property.create',
+      'gmc.create',
+      'gpa.create',
+      'gtli.create',
+      'liability.create',
+      'specialty.create',
+    ],
   },
   { path: '/proposals/deleted', permission: 'property.delete' },
   // A new Employee Benefits case (GMC unless ?product= names another).
   { path: '/ghi/new', permission: ['gmc.create', 'gpa.create', 'gtli.create'] },
   { path: '/wc/new', permission: 'wc.create' },
   { path: '/liability/new', permission: 'liability.create' },
+  { path: '/specialty/new', permission: 'specialty.create' },
   { path: '/claims/new', permission: 'claims.create' },
   { path: '/claims/links', permission: 'claims.links' },
   { path: '/claims/settings', permission: 'claims.settings' },

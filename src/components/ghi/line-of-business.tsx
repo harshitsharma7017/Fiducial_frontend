@@ -1,7 +1,7 @@
-import { Building2, HeartPulse, Scale } from 'lucide-react';
+import { Building2, Construction, HeartPulse, Scale, Ship, Shapes } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type LineOfBusiness = 'PROPERTY' | 'EB' | 'LIABILITY';
+export type LineOfBusiness = 'PROPERTY' | 'EB' | 'LIABILITY' | 'ENGINEERING' | 'MARINE' | 'MISC';
 
 const LINES = [
   {
@@ -22,11 +22,30 @@ const LINES = [
     hint: 'Public, product, CGL, D&O, professional indemnity, E&O, and cyber & crime.',
     icon: Scale,
   },
+  {
+    value: 'ENGINEERING',
+    label: 'Engineering',
+    hint: 'Contractor’s / erection all risk (CAR / EAR) and contractor’s plant & machinery.',
+    icon: Construction,
+  },
+  {
+    value: 'MARINE',
+    label: 'Marine',
+    hint: 'Cargo: open policy, sales turnover policy (STOP) and specific voyage.',
+    icon: Ship,
+  },
+  {
+    value: 'MISC',
+    label: 'Miscellaneous',
+    hint: 'Custom duty, house holder, jeweller’s block, event and golfer’s indemnity.',
+    icon: Shapes,
+  },
 ] as const;
 
 /**
- * Chooses the line of business of a new case (Requirement 1.1): Property, Employee Benefits or
- * Liability, as the user may create them, none chosen at first. Each line has its own form, so the
+ * Chooses the line of business of a new case (Requirement 1.1): Property, Employee Benefits,
+ * Liability, Engineering, Marine or Miscellaneous, as the user may create them, none chosen at
+ * first. Each line has its own form, so the
  * Property form stays as it is.
  */
 export function LineOfBusinessChoice({
