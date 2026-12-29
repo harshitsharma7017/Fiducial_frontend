@@ -38,6 +38,7 @@ import {
   GHI_COVERAGE_TYPE_LABELS,
   GHI_GENDER_LABELS,
   GHI_RELATIONSHIPS,
+  censusRelationshipRows,
   GHI_RELATIONSHIP_LABELS,
   formatDate,
   type GhiCaseRecord,
@@ -132,10 +133,7 @@ function SummaryCard({ summary }: { summary: GhiCensusSummary }) {
           <SmallTable
             caption="Lives by relationship"
             head={['Relationship', 'Lives']}
-            rows={GHI_RELATIONSHIPS.map((key) => [
-              GHI_RELATIONSHIP_LABELS[key],
-              String(summary.byRelationship[key] ?? 0),
-            ])}
+            rows={censusRelationshipRows(summary).map((row) => [row.label, String(row.lives)])}
           />
           <SmallTable
             caption={summary.ageBands ? `Lives by age (${summary.ageBands.name})` : 'Lives by age'}
