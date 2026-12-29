@@ -25,6 +25,8 @@ const CLIENT: Client = {
   occupancy: { tacCode: '2001', description: 'Abrasive Manufacturing' },
   pan: null,
   aadhaarMasked: null,
+  otherGstins: [],
+  otherOccupancies: [],
   locationCount: 2,
   createdAt: '2026-10-05T09:00:00.000Z',
   updatedAt: '2026-10-05T09:00:00.000Z',
@@ -125,6 +127,8 @@ describe('ClientFormSheet', () => {
     expect(JSON.parse(init?.body as string)).toEqual({
       name: CLIENT.name,
       gstin: null,
+      otherGstins: [],
+      otherOccupancyCodes: [],
       address: { ...CLIENT.address, line2: null },
       contacts: [
         { name: 'Meera Pillai', designation: null, email: 'meera@example.com', phone: null },
@@ -170,6 +174,31 @@ describe('ClientFormSheet', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetchMock.mock.calls[0]![1]?.body as string)).toMatchObject({
       aadhaar: null,
+    });
+  });
+
+  it('asks a new client for a GSTIN or PAN', async () => {
+    const { user, open } = renderSheet();
+    await open();
+    await user.type(screen.getByLabelText('Insured name'), 'Example Mills');
+    await user.click(screen.getByRole('button', { name: 'Create client' }));
+    // Said along with the other fields still to fill.
+    expect(await screen.findByText(/^Enter the GSTIN, or the PAN/)).toBeInTheDocument();
+    expect(screen.getByText('Enter a 6-digit pincode')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('saves more than one GST registration', async () => {
+    fetchMock.mockResolvedValue(json(CLIENT));
+    const { user, open } = renderSheet(CLIENT);
+    await open();
+    await user.click(screen.getByRole('button', { name: 'Add another GSTIN' }));
+    await user.type(screen.getByLabelText('GSTIN 2'), '29aagcb7383j1z4');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]?.body as string)).toMatchObject({
+      gstin: CLIENT.gstin,
+      otherGstins: ['29AAGCB7383J1Z4'],
     });
   });
 });

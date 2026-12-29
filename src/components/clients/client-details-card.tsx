@@ -68,7 +68,11 @@ export function ClientDetailsCard({ client }: { client: Client }) {
           <dl className="grid gap-3 text-sm">
             <Field label="GSTIN">
               {client.gstin ? (
-                <span className="tabular">{client.gstin}</span>
+                <span className="grid tabular">
+                  {[client.gstin, ...client.otherGstins].map((gstin) => (
+                    <span key={gstin}>{gstin}</span>
+                  ))}
+                </span>
               ) : (
                 <Badge variant="muted">No GSTIN</Badge>
               )}
@@ -95,10 +99,15 @@ export function ClientDetailsCard({ client }: { client: Client }) {
                 <>
                   <span className="tabular">{client.occupancy.tacCode}</span> —{' '}
                   {client.occupancy.description}
+                  {client.otherOccupancies.map((occupancy) => (
+                    <span key={occupancy.tacCode} className="block">
+                      <span className="tabular">{occupancy.tacCode}</span> — {occupancy.description}
+                    </span>
+                  ))}
                 </>
               ) : (
                 <Badge variant="muted">
-                  Not recorded: needed before a Property proposal can start
+                  Not recorded: needed for the RFQ of a Property proposal
                 </Badge>
               )}
             </Field>
