@@ -224,4 +224,43 @@ describe('NewProposalForm', () => {
     expect(await screen.findByText('Choose the insured client')).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
   });
+
+  it('takes a single risk location, for a client with no occupancy yet', async () => {
+    let created: unknown;
+    fetchMock.mockImplementation((input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (init?.method === 'POST') {
+        created = JSON.parse(init.body as string);
+        return Promise.resolve(json({ code: 'INTERNAL', message: 'Not needed' }, 500));
+      }
+      if (url.includes('proposals/owners')) return Promise.resolve(json(OWNERS));
+      if (url.includes('/locations')) {
+        return Promise.resolve(json({ items: [PLANT_1, GODOWN], nextCursor: null }));
+      }
+      return Promise.resolve(
+        json({
+          items: [{ ...CLIENT, occupancy: null, natureOfBusiness: null }],
+          nextCursor: null,
+        }),
+      );
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NewProposalForm />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Example Fabrics Pvt Ltd/ }));
+    await screen.findByLabelText(/Plant 1/);
+    expect(screen.getByLabelText('Multiple locations')).toBeChecked();
+    expect(screen.getByRole('button', { name: 'New location' })).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Single location'));
+    await user.click(screen.getByLabelText(/Bhiwandi godown/));
+    await user.type(screen.getByLabelText('Policy period from'), '2026-12-01');
+    await user.type(screen.getByLabelText('Policy period to'), '2027-11-30');
+    await waitFor(() => expect(screen.getByLabelText('Assigned to')).toHaveValue(ME));
+    await user.click(screen.getByRole('button', { name: 'Create proposal' }));
+    await waitFor(() => expect(created).toMatchObject({ locationIds: [GODOWN.id] }));
+  });
 });

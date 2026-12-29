@@ -21,6 +21,7 @@ function imported(overrides: Partial<DataSheetImport> = {}): DataSheetImport {
         suggestedLocationId: LOCATION,
         buildings: [{ name: 'Building 1', sqFt: '40000', ratePerSqFt: '2500', amount: null }],
         fire: [{ key: 'STOCKS', sqFt: null, ratePerSqFt: null, amount: '60000000' }],
+        extras: [],
         hypothecation: 'State Bank of India',
         openStock: null,
         risk: { fireFighting: 'Hydrants' },
@@ -46,6 +47,7 @@ function imported(overrides: Partial<DataSheetImport> = {}): DataSheetImport {
       },
     ],
     warnings: [],
+    existing: null,
     ...overrides,
   };
 }
@@ -57,6 +59,7 @@ const record = caseRecord({
       location: null,
       buildings: [],
       buildingsTotal: '0',
+      extras: [],
       fire: [{ key: 'OTHER_MACHINERY', sqFt: null, ratePerSqFt: null, amount: '1000' }],
       fireTotal: '1000',
       hypothecation: null,

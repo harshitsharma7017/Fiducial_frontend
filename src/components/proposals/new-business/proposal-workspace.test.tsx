@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_PRINT_OPTIONS,
   FIRE_GROUP_LABELS,
   FIRE_GROUPS,
   OTHER_SECTION_LABELS,
@@ -72,6 +73,7 @@ function record(overrides: Partial<ProposalRecord> = {}): ProposalRecord {
         },
         buildings: [],
         buildingsTotal: '0',
+        extras: [],
         fire: [],
         fireTotal: '0',
         hypothecation: null,
@@ -87,6 +89,7 @@ function record(overrides: Partial<ProposalRecord> = {}): ProposalRecord {
         proposed2: null,
         proposed3: null,
       })),
+      extras: [],
       existing: null,
       proposed1: '0',
       proposed2: null,
@@ -104,6 +107,10 @@ function record(overrides: Partial<ProposalRecord> = {}): ProposalRecord {
       lines2: {},
       existingLines: {},
       basis: null,
+      basis2: null,
+      existingBasis: null,
+      byLocation: [],
+      floater: [],
       basisAmounts: null,
       covers: [],
       annexure: [],
@@ -112,6 +119,9 @@ function record(overrides: Partial<ProposalRecord> = {}): ProposalRecord {
     gstRatePercent: '18',
     claims: [],
     notes: null,
+    print: DEFAULT_PRINT_OPTIONS,
+    dataSheetVersion: 1,
+    issued: false,
     missing: ['Enter the Fire sums insured for Plant 1.'],
     locked: false,
     insurers: [],
@@ -142,6 +152,7 @@ const INSURER = {
   sentBy: null as string | null,
   dueDate: null as string | null,
   overdue: false,
+  rfqDue: true,
   reminderCount: 0,
   lastRemindedAt: null,
   response: null,
@@ -294,7 +305,7 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
       '₹55,00,000.00',
     );
     await user.selectOptions(
-      screen.getByLabelText('Burglary basis'),
+      screen.getByLabelText('Burglary basis – Proposed Option 1'),
       '1st loss basis 25% of sum insured',
     );
     // 5,500,000 × 25% = 1,375,000.
@@ -330,7 +341,7 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     await user.selectOptions(product, 'PAR');
     const list = await screen.findByRole('list', { name: 'PAR add-on covers' });
     expect(within(list).queryByText('Spontaneous combustion')).not.toBeInTheDocument();
-    await user.click(within(list).getByLabelText('Debris removal'));
+    await user.click(within(list).getByRole('checkbox', { name: /Debris removal/ }));
     await user.click(
       within(list).getByRole('button', { name: 'Favourite for this client: Debris removal' }),
     );
@@ -456,6 +467,10 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
           insurer: 'Example General, Fort',
           policyNumber: 'EGI/2025/42',
           source: 'POLICY_SOFTWARE',
+          netPremium: null,
+          premiumInclGst: null,
+          claims: null,
+          changes: null,
         },
         fire: {
           groups: FIRE_GROUPS.map((group) => ({
@@ -465,6 +480,7 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
             proposed2: null,
             proposed3: null,
           })),
+          extras: [],
           existing: '120000000',
           proposed1: '0',
           proposed2: null,
@@ -698,6 +714,7 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
             proposed2: null,
             proposed3: null,
           })),
+          extras: [],
           existing: null,
           proposed1: '5000000',
           proposed2: null,
@@ -738,9 +755,15 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
       return {
         ...complete,
         stage: 'RFQ_SENT',
-        locked: true,
+        issued: true,
         insurers: [
-          { ...INSURER, status: 'SENT', sentAt: '2026-10-07T06:00:00.000Z', sentBy: 'Asha Rao' },
+          {
+            ...INSURER,
+            status: 'SENT',
+            sentAt: '2026-10-07T06:00:00.000Z',
+            sentBy: 'Asha Rao',
+            rfqDue: false,
+          },
         ],
       };
     });
@@ -751,7 +774,7 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     ).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Sent outside the app' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sent outside the app?' });
-    expect(within(dialog).getByText('The Data Sheet will lock')).toBeInTheDocument();
+    expect(within(dialog).getByText('This fixes version 1 of the Data Sheet')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Quotes due by')).not.toHaveValue('');
     await user.click(within(dialog).getByRole('button', { name: 'Mark as sent' }));
 
@@ -765,11 +788,11 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     expect(screen.getByText(/Asha Rao$/, { selector: 'dd' })).toBeInTheDocument();
   });
 
-  it('shows a sent proposal’s Data Sheet locked', async () => {
+  it('shows a placed proposal’s Data Sheet locked', async () => {
     serve(
       record({
         missing: [],
-        stage: 'RFQ_SENT',
+        stage: 'PLACED',
         locked: true,
         insurers: [
           { ...INSURER, status: 'SENT', sentAt: '2026-10-07T06:00:00.000Z', sentBy: 'Asha Rao' },
@@ -781,6 +804,99 @@ describe('ProposalWorkspace', { timeout: 40_000 }, () => {
     expect(screen.getByText('The Data Sheet is locked')).toBeInTheDocument();
     expect(screen.getByLabelText('Item 1a sq ft')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save Data Sheet' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a sent proposal’s Data Sheet open to change, as its next version', async () => {
+    serve(
+      record({
+        missing: [],
+        stage: 'RFQ_SENT',
+        issued: true,
+        insurers: [
+          {
+            ...INSURER,
+            status: 'SENT',
+            sentAt: '2026-10-07T06:00:00.000Z',
+            sentBy: 'Asha Rao',
+            rfqDue: false,
+          },
+        ],
+      }),
+    );
+    const user = renderWorkspace();
+    await user.click(await screen.findByRole('tab', { name: /^Data Sheet/ }));
+    expect(
+      screen.getByText('The RFQ has gone out with version 1 of the Data Sheet'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Item 1a sq ft')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save Data Sheet' })).toBeInTheDocument();
+  });
+
+  it('goes on to the quotes without emailing the RFQ', async () => {
+    serve(record({ missing: [], insurers: [INSURER] }));
+    const user = renderWorkspace();
+    await user.click(await screen.findByRole('tab', { name: 'Insurers and RFQ' }));
+    await user.click(screen.getByRole('button', { name: 'Continue without emailing' }));
+    expect(screen.getByRole('tab', { name: /^Quotes/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('saves a row added after item 7 and what the documents show', async () => {
+    let sent:
+      | {
+          fireExtras: { id: string; description: string }[];
+          locations: { extras: unknown }[];
+          print: Record<string, boolean>;
+        }
+      | undefined;
+    serve(record(), (_url, body) => {
+      sent = body as typeof sent;
+      return record();
+    });
+    const user = renderWorkspace();
+    await user.click(await screen.findByRole('button', { name: 'Add row' }));
+    await user.type(screen.getByLabelText('Item 8 description'), 'Solar panels');
+    await user.type(screen.getByLabelText('Item 8 sum insured'), '700000');
+    const fire = screen.getByRole('region', { name: 'Fire & Burglary for Plant 1' });
+    const total = within(fire).getByRole('row', { name: /Total sum insured/ });
+    expect(within(total).getByText('₹7,00,000.00')).toBeInTheDocument();
+    const warranties = screen.getByRole('checkbox', { name: 'Warranties on the RFQ' });
+    expect(warranties).not.toBeChecked();
+    await user.click(warranties);
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(sent).toBeDefined());
+    const row = sent?.fireExtras[0];
+    expect(row).toMatchObject({ description: 'Solar panels' });
+    expect(sent?.locations[0]?.extras).toEqual([{ id: row?.id, amount: '700000' }]);
+    expect(sent?.print).toMatchObject({ warranties: true, clauses: true });
+  });
+
+  it('fills a floater’s locations from an uploaded list', async () => {
+    serve(record());
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((input, init) => {
+      const url = input instanceof Request ? input.url : input.toString();
+      return url.includes('/data-sheet/floater-import')
+        ? Promise.resolve(
+            json({
+              items: [
+                { address: 'Godown 1, Bhiwandi', pincode: '421302', sumInsured: '1000000' },
+                { address: 'Godown 2, Hosur', pincode: null, sumInsured: null },
+              ],
+              warnings: ['Row 4: no location, so left out.'],
+            }),
+          )
+        : answer(input, init);
+    });
+    const user = renderWorkspace();
+    await user.click(await screen.findByRole('checkbox', { name: 'Fire Floater' }));
+    await user.upload(
+      screen.getByLabelText('Fire Floater list of locations'),
+      new File(['x'], 'godowns.xlsx'),
+    );
+    expect(await screen.findByLabelText('Fire Floater location 2')).toHaveValue('Godown 2, Hosur');
+    expect(screen.getByLabelText('Fire Floater location 1 pincode')).toHaveValue('421302');
+    expect(screen.getByText(/2 locations added from the list/)).toBeInTheDocument();
+    expect(screen.getByText('Row 4: no location, so left out.')).toBeInTheDocument();
   });
 
   it('is read-only for a role that cannot edit proposals', async () => {

@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
+import { SumInsuredInput } from '@/components/rating/sum-insured-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -23,6 +24,7 @@ import {
   groupTotal,
   itemSumInsured,
   locationTotal,
+  withAmount,
   type DataSheetForm,
 } from '@/lib/data-sheet';
 import { formatInr } from '@/lib/money';
@@ -31,7 +33,9 @@ import {
   EQ_ZONE_LABELS,
   FIRE_ITEM_HEADINGS,
   FIRE_ITEMS,
+  FIRST_FIRE_EXTRA_NUMBER,
   HYPOTHECATION_LABEL,
+  MAX_FIRE_EXTRAS,
   OPEN_STOCK_LABEL,
   RISK_DETAIL_FIELDS,
 } from '@/shared';
@@ -57,13 +61,21 @@ export function LocationCard({
   info,
   readOnly,
   onRemove,
+  extras,
+  onAddExtra,
+  onRemoveExtra,
 }: {
   index: number;
   info: LocationInfo | undefined;
   readOnly: boolean;
   onRemove: () => void;
+  /** The items added after item 7: one list for the case, with a sum insured at each location. */
+  extras: readonly { id: string }[];
+  onAddExtra: () => void;
+  onRemoveExtra: (extraIndex: number) => void;
 }) {
   const form = useFormContext<DataSheetForm>();
+  const extraAmounts = useWatch({ control: form.control, name: `locations.${index}.extras` });
   const fire = useWatch({ control: form.control, name: `locations.${index}.fire` });
   const buildings = useWatch({ control: form.control, name: `locations.${index}.buildings` });
   const risk = useWatch({ control: form.control, name: `locations.${index}.risk` });
@@ -96,7 +108,7 @@ export function LocationCard({
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="muted" className="tabular">
-            {formatInr(locationTotal({ fire, buildings }))}
+            {formatInr(locationTotal({ fire, buildings, extras: extraAmounts }))}
           </Badge>
           {readOnly ? null : (
             <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
@@ -318,6 +330,56 @@ export function LocationCard({
                   </Fragment>
                 );
               })}
+              {extras.map((extra, extraIndex) => {
+                const number = FIRST_FIRE_EXTRA_NUMBER + extraIndex;
+                return (
+                  <TableRow key={extra.id}>
+                    <TableCell className="align-top text-muted-foreground tabular">
+                      {number}
+                    </TableCell>
+                    <TableCell colSpan={3} className="min-w-64 align-top">
+                      <div className="flex items-start gap-2">
+                        <TextField
+                          name={`fireExtras.${extraIndex}.description`}
+                          label={`Item ${number} description`}
+                          hideLabel
+                          placeholder="Describe the item"
+                          autoComplete="off"
+                          maxLength={300}
+                          className="flex-1"
+                        />
+                        {readOnly ? null : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-9"
+                            onClick={() => onRemoveExtra(extraIndex)}
+                          >
+                            <Trash2 aria-hidden="true" />
+                            <span className="sr-only">Remove item {number}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <SumInsuredInput
+                        aria-label={`Item ${number} sum insured`}
+                        className="min-w-32 text-right"
+                        disabled={form.formState.disabled}
+                        value={extraAmounts?.find((entry) => entry.id === extra.id)?.amount ?? ''}
+                        onValueChange={(value) =>
+                          form.setValue(
+                            `locations.${index}.extras`,
+                            withAmount(extraAmounts, 'id', extra.id, value.split('.')[0] ?? ''),
+                            { shouldDirty: true },
+                          )
+                        }
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
             <TableFooter>
               <TableRow>
@@ -329,11 +391,23 @@ export function LocationCard({
                   className="text-right font-medium tabular whitespace-nowrap"
                   aria-live="polite"
                 >
-                  {formatInr(locationTotal({ fire, buildings }))}
+                  {formatInr(locationTotal({ fire, buildings, extras: extraAmounts }))}
                 </TableCell>
               </TableRow>
             </TableFooter>
           </Table>
+          {readOnly || extras.length >= MAX_FIRE_EXTRAS ? null : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="outline" size="sm" onClick={onAddExtra}>
+                <Plus aria-hidden="true" />
+                Add row
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                For anything the 7 items do not cover. The description is the same at every
+                location.
+              </span>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             For buildings, enter the area and the rate: the sum insured is sq ft × rate, kept exact
             and shown to the rupee, as in the Excel Data Sheet. A typed sum insured is used instead.

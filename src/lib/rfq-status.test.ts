@@ -16,6 +16,7 @@ function insurer(status: InsurerStatus, sentAt: string | null = null): ProposalI
     sentBy: sentAt ? 'Asha Rao' : null,
     dueDate: null,
     overdue: false,
+    rfqDue: status === 'NOT_SENT',
     reminderCount: 0,
     lastRemindedAt: null,
     response: null,

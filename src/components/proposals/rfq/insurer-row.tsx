@@ -51,6 +51,9 @@ function StatusCell({ insurer }: { insurer: ProposalInsurer }) {
             </dd>
           </div>
         ) : null}
+        {insurer.sentAt && insurer.rfqDue ? (
+          <div className="text-warning">Has an earlier version of the RFQ: send it again</div>
+        ) : null}
         {insurer.reminderCount > 0 ? (
           <div>
             <dt className="inline">Reminders </dt>
@@ -127,7 +130,7 @@ export function InsurerRow({
       {canEdit || canSend ? (
         <TableCell className="text-right">
           <div className="flex flex-wrap justify-end gap-1">
-            {open && notSent && canSend ? (
+            {open && insurer.rfqDue && canSend ? (
               <MarkSentDialog
                 record={record}
                 insurers={[insurer]}
@@ -162,7 +165,7 @@ export function InsurerRow({
             {open && mailOn && canSend && isAwaitingResponse(insurer.status) ? (
               <ReminderDialog record={record} insurer={insurer} />
             ) : null}
-            {open && canEdit && !notSent ? (
+            {open && canEdit && (!notSent || complete) ? (
               <ResponseDialog record={record} insurer={insurer} />
             ) : null}
           </div>

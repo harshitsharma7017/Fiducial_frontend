@@ -17,7 +17,6 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { annexureTotal, blankAnnexureRow, type DataSheetForm } from '@/lib/data-sheet';
 import { formatInr } from '@/lib/money';
-import { cn } from '@/lib/utils';
 import {
   ANNEXURE_SECTIONS,
   BURGLARY_BASES,
@@ -123,7 +122,8 @@ export function SectionLines({
 
 /**
  * The basis of a Burglary sum insured (C-3): 100%, or first loss of 25, 50 or 75%. Burglary's
- * sum insured is then the Fire contents; the share on the basis is shown per option.
+ * sum insured is then the Fire contents; the share on the basis is shown per option. Option 2 and
+ * the expiring policy can be on another basis than Option 1 (client review, 28 Dec 2026).
  */
 export function BasisField({
   index,
@@ -142,9 +142,38 @@ export function BasisField({
   const form = useFormContext<DataSheetForm>();
   const id = `basis-${index}`;
   return (
-    <div className="grid gap-1 sm:max-w-md">
-      <Label htmlFor={id}>{name} basis</Label>
-      <FormBasis id={id} index={index} allowTyped={allowTyped} disabled={form.formState.disabled} />
+    <div className="grid gap-2">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {renewal ? (
+          <div className="grid content-start gap-1">
+            <Label htmlFor={`${id}-existing`}>{name} basis – Existing</Label>
+            <FormBasis
+              id={`${id}-existing`}
+              name={`sections.${index}.existingBasis`}
+              blank="Same as Option 1"
+              disabled={form.formState.disabled}
+            />
+          </div>
+        ) : null}
+        <div className="grid content-start gap-1">
+          <Label htmlFor={id}>{name} basis – Proposed Option 1</Label>
+          <FormBasis
+            id={id}
+            name={`sections.${index}.basis`}
+            blank={allowTyped ? 'Typed amount (no basis)' : null}
+            disabled={form.formState.disabled}
+          />
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor={`${id}-2`}>{name} basis – Proposed Option 2</Label>
+          <FormBasis
+            id={`${id}-2`}
+            name={`sections.${index}.basis2`}
+            blank="Same as Option 1"
+            disabled={form.formState.disabled}
+          />
+        </div>
+      </div>
       {amounts ? (
         <p className="text-xs text-muted-foreground tabular" aria-live="polite">
           On this basis:{' '}
@@ -161,32 +190,32 @@ export function BasisField({
 
 function FormBasis({
   id,
-  index,
-  allowTyped,
+  name,
+  blank,
   disabled,
 }: {
   id: string;
-  index: number;
-  allowTyped: boolean;
+  name: `sections.${number}.${'basis' | 'basis2' | 'existingBasis'}`;
+  /** What no choice means; null when one must be chosen. */
+  blank: string | null;
   disabled: boolean | undefined;
 }) {
   const form = useFormContext<DataSheetForm>();
-  const value = useWatch({ control: form.control, name: `sections.${index}.basis` }) ?? null;
+  const value = useWatch({ control: form.control, name }) ?? null;
   return (
     <NativeSelect
       id={id}
       value={value ?? ''}
       disabled={disabled}
-      className={cn('max-w-md')}
       onChange={(event) =>
-        form.setValue(
-          `sections.${index}.basis`,
-          event.target.value ? (event.target.value as BurglaryBasis) : null,
-          { shouldDirty: true },
-        )
+        form.setValue(name, event.target.value ? (event.target.value as BurglaryBasis) : null, {
+          shouldDirty: true,
+        })
       }
     >
-      {allowTyped || value === null ? <option value="">Typed amount (no basis)</option> : null}
+      {blank !== null || value === null ? (
+        <option value="">{blank ?? 'Typed amount (no basis)'}</option>
+      ) : null}
       {BURGLARY_BASES.map((basis) => (
         <option key={basis} value={basis}>
           {BURGLARY_BASIS_LABELS[basis]}

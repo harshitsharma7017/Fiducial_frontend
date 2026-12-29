@@ -25,11 +25,11 @@ import { ApiError } from '@/lib/api-client';
 import { proposalRecordQuery } from '@/lib/api/new-business';
 import { sumRupeesOf } from '@/lib/data-sheet';
 import { formatInr } from '@/lib/money';
+import { hasCurrentRfq } from '@/lib/rfq-status';
 import {
   PROPOSAL_STAGES,
   formatDate,
   formatDateTime,
-  hasRfq,
   quoteExpectation,
   quoteOptionsOf,
   wholeRupees,
@@ -100,7 +100,7 @@ function Loaded({ record, initialTab }: { record: ProposalRecord; initialTab?: s
       record.stage !== 'CLOSED' && stage !== undefined && reached >= PROPOSAL_STAGES.indexOf(stage)
     );
   };
-  const sent = record.insurers.filter((insurer) => hasRfq(insurer.status)).length;
+  const sent = record.insurers.filter(hasCurrentRfq).length;
 
   return (
     <>
@@ -175,7 +175,7 @@ function Loaded({ record, initialTab }: { record: ProposalRecord; initialTab?: s
             {done('data-sheet') ? (
               <CircleCheck aria-hidden="true" className="size-3.5 text-success" />
             ) : null}
-            Data Sheet
+            Data Sheet{record.dataSheetVersion > 1 ? ` v${record.dataSheetVersion}` : ''}
             {done('data-sheet') ? <span className="sr-only">, done</span> : null}
             {record.locked ? null : record.missing.length > 0 ? (
               <Badge variant="warning" className="ml-1 tabular">
@@ -214,7 +214,7 @@ function Loaded({ record, initialTab }: { record: ProposalRecord; initialTab?: s
           <RfqReviewPanel record={record} />
         </TabsContent>
         <TabsContent value="rfq" className="min-w-0">
-          <InsurersRfqPanel record={record} />
+          <InsurersRfqPanel record={record} onContinue={() => setTab('quotes')} />
         </TabsContent>
         <TabsContent value="quotes" className="min-w-0">
           <QuotesPanel record={record} canEdit={canEdit} />
