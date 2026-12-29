@@ -59,7 +59,7 @@ function valuesOf(record: GhiCaseRecord): GhiRequirementsFormValues {
 /**
  * The GHI Data Sheet (G2): company details, who the family covers, sums insured, maternity,
  * pre-existing diseases, waivers, room rent, parents' co-payment, corporate buffer, three years of
- * claims and the census age limits. Locked once the RFQ has gone to an insurer.
+ * claims and the census age limits. Locked once the final terms are agreed.
  */
 export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
   const canEdit = usePermission('gmc.edit');
@@ -137,7 +137,7 @@ export function RequirementsForm({ record }: { record: GhiCaseRecord }) {
           <AlertDescription>
             {record.stage === 'CLOSED'
               ? 'Nothing on it can change.'
-              : 'The RFQ has gone to an insurer, so the Data Sheet stays as sent. Changes after this are endorsements (not handled in the app yet).'}
+              : 'The final terms are agreed, so the Data Sheet stays as it is. Changes after this are endorsements (not handled in the app yet).'}
           </AlertDescription>
         </Alert>
       ) : record.missing.length > 0 ? (

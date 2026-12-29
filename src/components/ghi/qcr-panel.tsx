@@ -38,6 +38,10 @@ const STATUS_VARIANT = {
   REJECTED: 'destructive',
 } as const;
 
+/** No RFQ yet for the Data Sheet as it is now. */
+const beforeRfq = (record: GhiCaseRecord) =>
+  record.stage === 'CREATED' || record.stage === 'DATA_SHEET';
+
 /** The QCR (G6): prepared from the latest final quotes, approved, sent and decided by the client. */
 export function QcrPanel({ record }: { record: GhiCaseRecord }) {
   const canEdit = usePermission('gmc.edit');
@@ -47,10 +51,14 @@ export function QcrPanel({ record }: { record: GhiCaseRecord }) {
   if (qcrs.isError) return <ErrorState error={qcrs.error} onRetry={() => void qcrs.refetch()} />;
   const [latest, ...older] = qcrs.data.items;
   const open = record.stage !== 'CLOSED' && record.finalQcr === null;
+  // The Data Sheet was revised after a QCR: its RFQ comes before the next one.
+  const needsRfq = latest !== undefined && beforeRfq(record);
   const canPrepare =
     canEdit &&
     open &&
+    !needsRfq &&
     (!latest ||
+      latest.outOfDate ||
       latest.status === 'REJECTED' ||
       (latest.status === 'APPROVED' && latest.clientDecision?.decision === 'REJECTED'));
   const editable =
@@ -61,6 +69,24 @@ export function QcrPanel({ record }: { record: GhiCaseRecord }) {
 
   return (
     <div className="grid gap-6">
+      {open && latest && (latest.outOfDate || needsRfq) ? (
+        <Alert variant="warning">
+          <CircleAlert aria-hidden="true" />
+          <AlertTitle>
+            {latest.outOfDate
+              ? `QCR v${latest.version} is out of date`
+              : 'The Data Sheet has been revised'}
+          </AlertTitle>
+          <AlertDescription>
+            {latest.outOfDate
+              ? `It was made on version ${latest.dataSheetVersion} of the Data Sheet, now at version ${record.dataSheetVersion}. `
+              : ''}
+            {needsRfq
+              ? 'Generate the revised RFQ on the Insurers and RFQ tab first, then prepare the QCR.'
+              : 'Prepare and approve a new version.'}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {(canPrepare && !latest) || editing ? (
         <QcrForm
           record={record}
@@ -389,7 +415,7 @@ function QcrCard({
         ) : null}
         {open ? (
           <div className="flex flex-wrap gap-2">
-            {canEdit && qcr.status === 'DRAFT' ? (
+            {canEdit && qcr.status === 'DRAFT' && !beforeRfq(record) ? (
               <Button
                 type="button"
                 disabled={submit.isPending}
@@ -399,7 +425,7 @@ function QcrCard({
                 Submit for approval
               </Button>
             ) : null}
-            {qcr.status === 'APPROVED' && canSend ? (
+            {qcr.status === 'APPROVED' && !qcr.outOfDate && canSend ? (
               <Button
                 type="button"
                 variant="outline"
@@ -412,12 +438,12 @@ function QcrCard({
             ) : null}
           </div>
         ) : null}
-        {qcr.status === 'APPROVED' && !mailEnabled ? (
+        {qcr.status === 'APPROVED' && !qcr.outOfDate && !mailEnabled ? (
           <p className="text-sm text-muted-foreground">
             Mail is turned off on this server: download the QCR and send it yourself.
           </p>
         ) : null}
-        {open && canApprove && qcr.status === 'SUBMITTED' ? (
+        {open && canApprove && qcr.status === 'SUBMITTED' && !qcr.outOfDate ? (
           <div className="grid gap-2 rounded-md border p-3">
             <p className="text-sm font-medium">Approve QCR v{qcr.version}</p>
             <Textarea

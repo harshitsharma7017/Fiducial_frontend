@@ -25,6 +25,7 @@ import { TemplateDownloadDialog } from '@/components/eb/template-download-dialog
 import { CaseActions } from './case-actions';
 import { CensusPanel } from './census-panel';
 import { FinalQcrPanel } from './final-qcr-panel';
+import { EbDataSheetDownloads, EbRevisionNotice } from './data-sheet-tools';
 import { Fact, GhiStageBadge, GhiStageStepper } from './ghi-ui';
 import { PaymentsPanel } from './payments-panel';
 import { PlacementPanel } from './placement-panel';
@@ -62,7 +63,7 @@ const STAGE_TAB: Record<GhiStage, Tab> = {
 /** Where a case at this stage goes on next. */
 function nextTab(record: GhiCaseRecord): Tab {
   if (record.stage === 'DATA_SHEET' && record.missing.length === 0) return 'census';
-  if (record.stage === 'RFQ' && record.locked) return 'quotes';
+  if (record.stage === 'RFQ' && record.issued) return 'quotes';
   return STAGE_TAB[record.stage];
 }
 
@@ -174,6 +175,9 @@ function Loaded({ record, initialTab }: { record: GhiCaseRecord; initialTab?: st
                 <CircleCheck aria-hidden="true" className="size-3.5 text-success" />
               ) : null}
               {item.label}
+              {item.value === 'data-sheet' && record.dataSheetVersion > 1
+                ? ` v${record.dataSheetVersion}`
+                : ''}
               {done(item.completes) ? <span className="sr-only">, done</span> : null}
               {item.value === 'data-sheet' && !record.locked && record.missing.length > 0 ? (
                 <Badge variant="warning" className="ml-1 tabular">
@@ -185,10 +189,17 @@ function Loaded({ record, initialTab }: { record: GhiCaseRecord; initialTab?: st
           ))}
         </TabsList>
         {/* Mounted while hidden, so unsaved Data Sheet entries survive a look at another tab. */}
-        <TabsContent value="data-sheet" forceMount className="min-w-0 data-[state=inactive]:hidden">
+        <TabsContent
+          value="data-sheet"
+          forceMount
+          className="grid min-w-0 gap-6 data-[state=inactive]:hidden"
+        >
+          <EbRevisionNotice record={record} />
+          <EbDataSheetDownloads record={record} />
           <RequirementsForm record={record} />
         </TabsContent>
         <TabsContent value="census" className="grid min-w-0 gap-6">
+          <EbRevisionNotice record={record} />
           <PlanCard
             caseId={record.id}
             product="GMC"

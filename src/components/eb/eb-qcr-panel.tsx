@@ -83,9 +83,12 @@ export function EbQcrPanel({ record }: { record: EbCaseRecord }) {
     !record.placed &&
     record.stage !== 'PAYMENT' &&
     record.stage !== 'PLACEMENT_SLIP';
+  // The Data Sheet was revised after a QCR: its RFQ comes before the next one.
+  const needsRfq = latest !== null && (record.stage === 'CREATED' || record.stage === 'DATA_SHEET');
   const canPrepare =
     canEdit &&
     open &&
+    !needsRfq &&
     qcrs.data.candidates.length > 0 &&
     (!latest ||
       latest.status === 'REJECTED' ||
@@ -107,12 +110,23 @@ export function EbQcrPanel({ record }: { record: EbCaseRecord }) {
           ) : (
             <EmptyState title="No QCR yet" description="Record the quotes, then prepare the QCR." />
           )}
-          {latest?.outOfDate ? (
+          {latest && open && (latest.outOfDate || needsRfq) ? (
             <Alert variant="warning">
               <CircleAlert aria-hidden="true" />
-              <AlertTitle>QCR v{latest.version} is out of date</AlertTitle>
+              <AlertTitle>
+                {latest.outOfDate
+                  ? `QCR v${latest.version} is out of date`
+                  : 'The Data Sheet has been revised'}
+              </AlertTitle>
               <AlertDescription>
-                A compared quote changed since it was submitted. Prepare and approve a new version.
+                {!latest.outOfDate
+                  ? ''
+                  : latest.dataSheetVersion < record.dataSheetVersion
+                    ? `It was made on version ${latest.dataSheetVersion} of the Data Sheet, now at version ${record.dataSheetVersion}. `
+                    : 'A compared quote changed since it was submitted. '}
+                {needsRfq
+                  ? 'Generate the revised RFQ on the Insurers and RFQ tab first, then prepare the QCR.'
+                  : 'Prepare and approve a new version.'}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -182,7 +196,7 @@ export function EbQcrPanel({ record }: { record: EbCaseRecord }) {
           ) : null}
           {latest && open ? (
             <div className="flex flex-wrap gap-2">
-              {canEdit && latest.status === 'DRAFT' ? (
+              {canEdit && latest.status === 'DRAFT' && !needsRfq ? (
                 <Button type="button" onClick={() => act.mutate({ path: `${latest.id}/submit` })}>
                   <Send aria-hidden="true" />
                   Submit for approval

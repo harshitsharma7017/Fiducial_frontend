@@ -63,8 +63,8 @@ export function CensusPanel({ record }: { record: GhiCaseRecord }) {
           <CircleAlert aria-hidden="true" />
           <AlertTitle>The census is locked</AlertTitle>
           <AlertDescription>
-            The RFQ has gone to an insurer with this census. Changes after this are endorsements
-            (not handled in the app yet).
+            The final terms are agreed on this census. Changes after this are endorsements (not
+            handled in the app yet).
           </AlertDescription>
         </Alert>
       ) : null}

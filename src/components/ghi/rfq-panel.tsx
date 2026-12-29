@@ -148,7 +148,7 @@ function VersionCard({ record, state }: { record: WorkflowCase; state: GhiRfqSta
         </div>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {state.missing.length > 0 && !record.locked ? (
+        {state.missing.length > 0 && !record.issued && !record.locked ? (
           <Alert variant="warning">
             <CircleAlert aria-hidden="true" />
             <AlertTitle>Needed before the RFQ</AlertTitle>
@@ -166,7 +166,7 @@ function VersionCard({ record, state }: { record: WorkflowCase; state: GhiRfqSta
             <CircleAlert aria-hidden="true" />
             <AlertTitle>RFQ v{current.version} is out of date</AlertTitle>
             <AlertDescription>
-              The Data Sheet or census changed after it was generated. Generate a new version.
+              The Data Sheet, plan or census changed after it was generated. Generate a new version.
             </AlertDescription>
           </Alert>
         ) : null}
@@ -184,7 +184,7 @@ function VersionCard({ record, state }: { record: WorkflowCase; state: GhiRfqSta
         ) : null}
         {open ? (
           <div className="flex flex-wrap items-end gap-2">
-            {canEdit && !record.locked ? (
+            {canEdit && !record.issued && !record.locked ? (
               <Button
                 type="button"
                 variant={current && !current.stale ? 'outline' : 'default'}

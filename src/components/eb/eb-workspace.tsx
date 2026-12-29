@@ -5,6 +5,7 @@ import { CircleCheck, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CaseActions } from '@/components/ghi/case-actions';
+import { EbDataSheetDownloads, EbRevisionNotice } from '@/components/ghi/data-sheet-tools';
 import { Fact, GhiStageBadge, GhiStageStepper } from '@/components/ghi/ghi-ui';
 import { PaymentsPanel } from '@/components/ghi/payments-panel';
 import { RfqPanel } from '@/components/ghi/rfq-panel';
@@ -63,7 +64,7 @@ const STAGE_TAB: Record<EbStage, Tab> = {
 
 function nextTab(record: EbCaseRecord): Tab {
   if (record.stage === 'DATA_SHEET' && record.missingItems.length === 0) return 'census';
-  if (record.stage === 'RFQ' && record.locked) return 'quotes';
+  if (record.stage === 'RFQ' && record.issued) return 'quotes';
   return STAGE_TAB[record.stage];
 }
 
@@ -186,6 +187,9 @@ function Loaded({ record, initialTab }: { record: EbCaseRecord; initialTab?: str
                 <CircleCheck aria-hidden="true" className="size-3.5 text-success" />
               ) : null}
               {item.label}
+              {item.value === 'data-sheet' && record.dataSheetVersion > 1
+                ? ` v${record.dataSheetVersion}`
+                : ''}
               {done(item.completes) ? <span className="sr-only">, done</span> : null}
               {item.value === 'data-sheet' && editable && record.missingItems.length > 0 ? (
                 <Badge variant="warning" className="ml-1 tabular">
@@ -196,10 +200,17 @@ function Loaded({ record, initialTab }: { record: EbCaseRecord; initialTab?: str
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="data-sheet" forceMount className="min-w-0 data-[state=inactive]:hidden">
+        <TabsContent
+          value="data-sheet"
+          forceMount
+          className="grid min-w-0 gap-6 data-[state=inactive]:hidden"
+        >
+          <EbRevisionNotice record={record} />
+          <EbDataSheetDownloads record={record} />
           <EbRequirementsForm record={record} />
         </TabsContent>
         <TabsContent value="census" className="grid min-w-0 gap-6">
+          <EbRevisionNotice record={record} />
           <PlanCard
             caseId={record.id}
             product={record.product}

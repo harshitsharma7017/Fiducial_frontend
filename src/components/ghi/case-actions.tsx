@@ -99,7 +99,7 @@ function EditDetails({ record }: { record: ActionCase }) {
           <DialogTitle>Case details</DialogTitle>
           <DialogDescription>
             {record.locked
-              ? 'The RFQ has gone out, so the policy start (which ages are worked out on) stays as sent.'
+              ? 'The final terms are agreed, so the policy start (which ages are worked out on) stays as it is.'
               : 'The policy start is the date ages are worked out on, unless the Data Sheet sets another.'}
           </DialogDescription>
         </DialogHeader>
