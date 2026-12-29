@@ -31,6 +31,7 @@ import {
   RFQ_STATUS_SLUGS,
   RFQ_STATUSES,
   countByStatus,
+  hasCurrentRfq,
   hasOverdueInsurer,
   lastSent,
   matchesSearch,
@@ -44,7 +45,6 @@ import {
   INSURER_STATUS_LABELS,
   formatDate,
   formatDateTime,
-  hasRfq,
   wholeRupees,
   type ProposalRecord,
 } from '@/shared';
@@ -262,7 +262,7 @@ function StatusChip({
 
 function RfqRow({ record }: { record: ProposalRecord }) {
   const status = rfqStatusOf(record);
-  const sent = record.insurers.filter((insurer) => hasRfq(insurer.status)).length;
+  const sent = record.insurers.filter(hasCurrentRfq).length;
   const latest = lastSent(record);
   const daysLeft = daysBetween(todayIst(), record.dueDate);
   const waiting = status !== 'SENT';

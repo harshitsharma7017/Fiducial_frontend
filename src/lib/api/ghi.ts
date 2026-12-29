@@ -62,6 +62,7 @@ export interface WorkflowCase {
   product: EbProduct;
   stage: GhiStage;
   dueDate: string;
+  issued: boolean;
   locked: boolean;
   placed: boolean;
   insurers: GhiCaseInsurer[];

@@ -5,8 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, LoaderCircle, Lock, Plus, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useFieldArray, useForm, useFormContext, useWatch } from 'react-hook-form';
-import { DataSheetImportControl } from './data-sheet-import';
+import { DataSheetImportControl, dataSheetDownloads } from './data-sheet-import';
 import { ExistingOcrControl } from './existing-ocr';
+import { LocationFormDialog } from '@/components/clients/location-form-dialog';
+import { DataSheetVersions, RevisionNotice } from '@/components/data-sheet/data-sheet-versions';
+import { DownloadMenu } from '@/components/data-sheet/download-menu';
+import { PrintOptionsCard } from '@/components/data-sheet/print-options';
 import { errorMessage } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -32,18 +36,25 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { usePermission } from '@/hooks/use-permission';
 import { toast } from '@/hooks/use-toast';
 import { ApiError, apiFetch } from '@/lib/api-client';
+import { formatAmountForInput } from '@/lib/amount-input';
 import { clientLocationsQuery } from '@/lib/api/new-business';
+import { clientQuery } from '@/lib/client-query';
 import {
+  blankFireExtra,
   blankLocation,
   contentsOptions,
   contentsTotal,
+  extraOption1,
+  extraTotal,
   fireGroupTotals,
   fireTotal,
   onBasis,
   sectionOption2,
   sectionSumInsured,
+  sumInsuredSource,
   sumOfLines,
   sumRupeesOf,
   toDataSheetForm,
@@ -53,9 +64,11 @@ import {
 import { formatInr } from '@/lib/money';
 import { queryKeys } from '@/lib/query-keys';
 import {
+  DEFAULT_PRINT_OPTIONS,
   DataSheetInputSchema,
   FIRE_GROUP_LABELS,
   FIRE_GROUPS,
+  FIRST_FIRE_EXTRA_NUMBER,
   MAX_CLAIM_ROWS,
   OTHER_SECTION_LABELS,
   SECTION_LINES,
@@ -63,6 +76,7 @@ import {
   SUM_INSURED_LINES,
   hasBasis,
   isAnnexureSection,
+  isFloaterSection,
   ProposalRecordSchema,
   formatDateTime,
   type ClientLocation,
@@ -73,6 +87,7 @@ import {
 import { RupeesField, TextAreaField, TextField } from './data-sheet-fields';
 import { CoverToggles } from './cover-toggles';
 import { AnnexureGrid, BasisField, SectionLines } from './section-details';
+import { ContentsSplit, FloaterPlaces, SectionSplit } from './section-locations';
 import { LocationCard, type LocationInfo } from './location-card';
 import { ProductAndAddons, useProductChoice } from './product-addons';
 
@@ -124,8 +139,9 @@ function useLocationInfo(record: ProposalRecord, clientLocations: ClientLocation
 
 /**
  * The Data Sheet: dates, each risk location's Fire items and risk details, the Fire Option 2 and
- * 3 lines, the other sections, past claims and notes. Saved as a whole; read-only once the RFQ has
- * been sent or for roles that cannot edit proposals.
+ * 3 lines, the other sections, past claims and notes. Saved as a whole; a change after the RFQ has
+ * been sent makes the next version. Read-only once the case is placed or closed, or for roles that
+ * cannot edit proposals.
  */
 export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; canEdit: boolean }) {
   const queryClient = useQueryClient();
@@ -141,6 +157,24 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
     disabled: readOnly,
   });
   const locations = useFieldArray({ control: form.control, name: 'locations' });
+  // keyName: each item's own id ties its sums insured at the locations to it.
+  const extras = useFieldArray({
+    control: form.control,
+    name: 'fireExtras',
+    keyName: 'rowKey',
+  });
+  const removeExtra = (index: number) => {
+    const id = extras.fields[index]?.id;
+    extras.remove(index);
+    form.getValues('locations').forEach((location, at) =>
+      form.setValue(
+        `locations.${at}.extras`,
+        (location.extras ?? []).filter((extra) => extra.id !== id),
+        { shouldDirty: true },
+      ),
+    );
+  };
+  const print = useWatch({ control: form.control, name: 'print' });
   const { isDirty } = form.formState;
   const choice = useProductChoice(form.control);
 
@@ -163,9 +197,11 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
       toast({
         title: 'Data Sheet saved',
         description:
-          saved.missing.length === 0
-            ? 'Complete: the RFQ can be downloaded.'
-            : `${saved.missing.length} ${saved.missing.length === 1 ? 'item' : 'items'} still needed before the RFQ.`,
+          saved.dataSheetVersion > record.dataSheetVersion
+            ? `This is version ${saved.dataSheetVersion}: send the RFQ to the insurers again.`
+            : saved.missing.length === 0
+              ? 'Complete: the RFQ can be downloaded.'
+              : `${saved.missing.length} ${saved.missing.length === 1 ? 'item' : 'items'} still needed before the RFQ.`,
         variant: 'success',
       });
     },
@@ -222,14 +258,30 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
             <Lock aria-hidden="true" />
             <AlertTitle>The Data Sheet is locked</AlertTitle>
             <AlertDescription>
-              The RFQ has been sent to insurers, so the figures they quoted on stay as they are.
+              {record.stage === 'PLACED'
+                ? 'The policy is placed, so the figures it was placed on stay as they are.'
+                : 'The case is closed.'}
             </AlertDescription>
           </Alert>
         ) : (
-          <Completeness missing={record.missing} updatedAt={record.updatedAt} />
+          <>
+            {record.issued && canEdit ? <RevisionNotice version={record.dataSheetVersion} /> : null}
+            {record.issued && record.missing.length === 0 ? null : (
+              <Completeness missing={record.missing} updatedAt={record.updatedAt} />
+            )}
+          </>
         )}
+        <DataSheetVersions
+          path={`proposals/${record.id}/data-sheet/versions`}
+          current={record.dataSheetVersion}
+          downloads={(version) => dataSheetDownloads(record, version)}
+        />
 
-        {readOnly ? null : (
+        {readOnly ? (
+          <div>
+            <DownloadMenu choices={dataSheetDownloads(record)}>Download Data Sheet</DownloadMenu>
+          </div>
+        ) : (
           <DataSheetImportControl
             record={record}
             getValues={() => form.getValues()}
@@ -268,11 +320,23 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
               </p>
             </div>
             {readOnly ? null : (
-              <AddLocationsDialog
-                addable={addable}
-                loading={clientLocations.isPending}
-                onAdd={(ids) => locations.append(ids.map(blankLocation))}
-              />
+              <div className="flex flex-wrap gap-2">
+                <AddLocationsDialog
+                  addable={addable}
+                  loading={clientLocations.isPending}
+                  onAdd={(ids) => locations.append(ids.map(blankLocation))}
+                />
+                <NewLocationButton
+                  clientId={record.client.id}
+                  onAdded={(location) => {
+                    queryClient.setQueryData(
+                      clientLocationsQuery(record.client.id).queryKey,
+                      (known) => (known ? [...known, location] : known),
+                    );
+                    locations.append(blankLocation(location.id));
+                  }}
+                />
+              </div>
             )}
           </div>
           {locations.fields.length === 0 ? (
@@ -288,6 +352,9 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
                 info={locationInfo.get(field.locationId)}
                 readOnly={readOnly}
                 onRemove={() => locations.remove(index)}
+                extras={extras.fields}
+                onAddExtra={() => extras.append(blankFireExtra(), { shouldFocus: false })}
+                onRemoveExtra={removeExtra}
               />
             ))
           )}
@@ -296,7 +363,11 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
         {record.type !== 'NEW' ? <ExistingPolicyFields record={record} /> : null}
         <FireOptions record={record} readOnly={readOnly} />
         <ProductAndAddons clientId={record.client.id} readOnly={readOnly} canEdit={canEdit} />
-        <OtherSections record={record} readOnly={readOnly} />
+        <OtherSections
+          record={record}
+          readOnly={readOnly}
+          locationName={(id) => locationInfo.get(id)?.name ?? 'Location'}
+        />
         <Claims readOnly={readOnly} />
 
         <Card>
@@ -307,11 +378,19 @@ export function DataSheetForm({ record, canEdit }: { record: ProposalRecord; can
             <TextAreaField
               name="notes"
               label="Notes"
-              description="Shown in the note on the QCR’s first page, under the recommendation. The RFQ and placement slip carry no notes."
+              description="Printed on the RFQ. The QCR and the placement slip carry no notes."
               maxLength={1000}
             />
           </CardContent>
         </Card>
+
+        <PrintOptionsCard
+          value={{ ...DEFAULT_PRINT_OPTIONS, ...print }}
+          // The Property QCR marks no lowest premium.
+          omit="lowestPremium"
+          disabled={readOnly}
+          onChange={(next) => form.setValue('print', next, { shouldDirty: true })}
+        />
 
         {readOnly ? null : (
           <div className="sticky bottom-0 z-10 -mx-1 grid gap-2 rounded-lg border bg-card/95 p-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
@@ -397,6 +476,31 @@ function Completeness({ missing, updatedAt }: { missing: string[]; updatedAt: st
   );
 }
 
+/** A site the client master does not have yet, added there and to this proposal at once. */
+function NewLocationButton({
+  clientId,
+  onAdded,
+}: {
+  clientId: string;
+  onAdded: (location: ClientLocation) => void;
+}) {
+  const allowed = usePermission('clients.update');
+  const client = useQuery({ ...clientQuery(clientId), enabled: allowed });
+  if (!allowed || !client.data) return null;
+  return (
+    <LocationFormDialog
+      client={client.data}
+      onSaved={onAdded}
+      trigger={
+        <Button type="button" variant="outline" size="sm">
+          <Plus aria-hidden="true" />
+          New location
+        </Button>
+      }
+    />
+  );
+}
+
 function AddLocationsDialog({
   addable,
   loading,
@@ -427,8 +531,8 @@ function AddLocationsDialog({
         <DialogHeader>
           <DialogTitle>Add risk locations</DialogTitle>
           <DialogDescription>
-            The client’s locations not yet on this proposal. New sites are added on the client’s
-            page.
+            The client’s locations not yet on this proposal. For a site the client master does not
+            have, use New location.
           </DialogDescription>
         </DialogHeader>
         {addable.length === 0 ? (
@@ -518,6 +622,14 @@ function ExistingPolicyFields({ record }: { record: ProposalRecord }) {
           maxLength={100}
           autoComplete="off"
         />
+        <RupeesField name="existing.netPremium" label="Premium before GST" />
+        <RupeesField name="existing.premiumInclGst" label="Premium including GST" />
+        <TextAreaField name="existing.claims" label="Claim details" maxLength={1000} />
+        <TextAreaField
+          name="existing.changes"
+          label="Changes in the renewal quote"
+          maxLength={1000}
+        />
       </CardContent>
     </Card>
   );
@@ -530,13 +642,14 @@ function ExistingPolicyFields({ record }: { record: ProposalRecord }) {
 function renewalOption1Total(
   lines: readonly { group: FireGroup; amount?: string | null }[] | undefined,
   totals: Record<FireGroup, string>,
+  extras: readonly string[],
 ): string {
   const typed = new Map<FireGroup, string>(
     (lines ?? [])
       .map((line) => [line.group, line.amount?.trim() ?? ''] as const)
       .filter(([, value]) => /^\d+$/.test(value)),
   );
-  return sumRupeesOf(FIRE_GROUPS.map((group) => typed.get(group) ?? totals[group]));
+  return sumRupeesOf([...FIRE_GROUPS.map((group) => typed.get(group) ?? totals[group]), ...extras]);
 }
 
 /** The total of the typed figures of an option, or "—" while none is typed (or one is invalid). */
@@ -559,10 +672,14 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
   const option2 = useWatch({ control: form.control, name: 'fireOption2' });
   const option3 = useWatch({ control: form.control, name: 'fireOption3' });
   const existingLines = useWatch({ control: form.control, name: 'existing.fireLines' });
+  const extras = useWatch({ control: form.control, name: 'fireExtras' }) ?? [];
   // The Existing column and the editable Option 1 are renewal/roll-on only.
   const renewal = record.type !== 'NEW';
   const totals = fireGroupTotals(locations ?? []);
-  const typedLines = (existingLines ?? [])
+  const typedLines = [
+    ...(existingLines ?? []),
+    ...extras.map((extra) => ({ amount: extra.existing })),
+  ]
     .map((line) => line.amount?.trim() ?? '')
     .filter((value) => /^\d+$/.test(value));
 
@@ -609,7 +726,14 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
                       label={`Proposed – Option 1 for ${FIRE_GROUP_LABELS[group]}`}
                       hideLabel
                       // Left blank, the line takes its locations' figure (as the RFQ does).
-                      placeholder={totals[group] === '0' ? undefined : formatInr(totals[group])}
+                      placeholder={
+                        totals[group] === '0' ? undefined : formatAmountForInput(totals[group])
+                      }
+                      description={
+                        totals[group] !== '0' && !option1?.[index]?.amount?.trim()
+                          ? 'From the locations'
+                          : undefined
+                      }
                     />
                   </TableCell>
                 ) : (
@@ -633,6 +757,59 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
                 </TableCell>
               </TableRow>
             ))}
+            {extras.map((extra, index) => {
+              const label = extra.description.trim() || `Item ${FIRST_FIRE_EXTRA_NUMBER + index}`;
+              const fromLocations = extraTotal(locations ?? [], extra.id);
+              return (
+                <TableRow key={extra.id}>
+                  <TableCell className="min-w-56 whitespace-normal">{label}</TableCell>
+                  {renewal ? (
+                    <>
+                      <TableCell className="align-top">
+                        <RupeesField
+                          name={`fireExtras.${index}.existing`}
+                          label={`Existing for ${label}`}
+                          hideLabel
+                        />
+                      </TableCell>
+                      <TableCell className="align-top">
+                        <RupeesField
+                          name={`fireExtras.${index}.option1`}
+                          label={`Proposed – Option 1 for ${label}`}
+                          hideLabel
+                          placeholder={
+                            fromLocations === '0' ? undefined : formatAmountForInput(fromLocations)
+                          }
+                          description={
+                            fromLocations !== '0' && !extra.option1?.trim()
+                              ? 'From the locations'
+                              : undefined
+                          }
+                        />
+                      </TableCell>
+                    </>
+                  ) : (
+                    <TableCell className="text-right tabular whitespace-nowrap">
+                      {formatInr(fromLocations)}
+                    </TableCell>
+                  )}
+                  <TableCell className="align-top">
+                    <RupeesField
+                      name={`fireExtras.${index}.option2`}
+                      label={`Proposed – Option 2 for ${label}`}
+                      hideLabel
+                    />
+                  </TableCell>
+                  <TableCell className="align-top">
+                    <RupeesField
+                      name={`fireExtras.${index}.option3`}
+                      label={`Proposed – Option 3 for ${label}`}
+                      hideLabel
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
           <TableFooter>
             <TableRow>
@@ -653,14 +830,31 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
               ) : null}
               <TableCell className="text-right font-medium tabular whitespace-nowrap">
                 {renewal
-                  ? formatInr(renewalOption1Total(option1, totals))
+                  ? formatInr(
+                      renewalOption1Total(
+                        option1,
+                        totals,
+                        extras.map((extra) =>
+                          extraOption1(locations ?? [], {
+                            ...extra,
+                            option1: extra.option1 ?? null,
+                          }),
+                        ),
+                      ),
+                    )
                   : formatInr(fireTotal(locations ?? []))}
               </TableCell>
               <TableCell className="text-right font-medium tabular whitespace-nowrap">
-                {optionTotal(option2)}
+                {optionTotal([
+                  ...(option2 ?? []),
+                  ...extras.map((extra) => ({ amount: extra.option2 })),
+                ])}
               </TableCell>
               <TableCell className="text-right font-medium tabular whitespace-nowrap">
-                {optionTotal(option3)}
+                {optionTotal([
+                  ...(option3 ?? []),
+                  ...extras.map((extra) => ({ amount: extra.option3 })),
+                ])}
               </TableCell>
             </TableRow>
           </TableFooter>
@@ -680,7 +874,15 @@ function FireOptions({ record, readOnly }: { record: ProposalRecord; readOnly: b
  * The other coverage sections: included or not, in three options (C-2), with their lines,
  * annexure, Burglary basis (C-3) and add-on covers (C-6).
  */
-function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly: boolean }) {
+function OtherSections({
+  record,
+  readOnly,
+  locationName,
+}: {
+  record: ProposalRecord;
+  readOnly: boolean;
+  locationName: (id: string) => string;
+}) {
   const saved = new Map(record.sections.map((section) => [section.code, section]));
   const form = useFormContext<DataSheetFormValues>();
   const sections = useWatch({ control: form.control, name: 'sections' });
@@ -688,6 +890,7 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
   const option1 = useWatch({ control: form.control, name: 'fireOption1' });
   const option2 = useWatch({ control: form.control, name: 'fireOption2' });
   const existingLines = useWatch({ control: form.control, name: 'existing.fireLines' });
+  const extras = useWatch({ control: form.control, name: 'fireExtras' });
   // The Existing column is a renewal's only (hard rule, client 16 Nov 2026).
   const renewal = record.type !== 'NEW';
   // Burglary covers "all the contents as per Fire section except building" (the RFQ schedule).
@@ -697,6 +900,13 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
     (option2 ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
     (option1 ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
     (existingLines ?? []).map((line) => ({ group: line.group, amount: line.amount ?? null })),
+    (extras ?? []).map((extra) => ({
+      id: extra.id,
+      existing: extra.existing ?? null,
+      option1: extra.option1 ?? null,
+      option2: extra.option2 ?? null,
+      option3: extra.option3 ?? null,
+    })),
   );
 
   return (
@@ -729,24 +939,35 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
               const basis = hasBasis(code) ? (section.basis ?? null) : null;
               // C-3: on a basis, Burglary's sum insured is the Fire contents.
               const contentsBased = code === 'BURGLARY' && basis !== null;
-              // D-5: the sum insured comes from the annexure, or from its lines (FLOP's gross
-              // profit, Money's safe and single carrying, Fidelity's and PL's limits), when given.
-              const fromAnnexure = annexureSection && (section.annexure?.length ?? 0) > 0;
-              const derived = fromAnnexure || sumOfLines(code, section.lines) !== null;
+              const basis2 = basis ? (section.basis2 ?? null) : null;
+              const existingBasis = basis ? (section.existingBasis ?? null) : null;
+              const floaterSection = isFloaterSection(code);
+              // D-5: the sum insured comes from the annexure, from its lines (FLOP's gross profit,
+              // Money's safe and single carrying, Fidelity's and PL's limits), or from its split by
+              // location, when given.
+              const source = sumInsuredSource(section);
+              const derived = source !== null;
               // Money's Option 2 adds up its Option 2 lines, when given.
               const derived2 =
                 (SUM_INSURED_LINES[code]?.length ?? 0) > 1 &&
                 sumOfLines(code, section.lines2) !== null;
               const option1 = contentsBased ? fromContents.proposed1 : sectionSumInsured(section);
               const option2Value = contentsBased
-                ? fromContents.proposed2
+                ? // Another basis for Option 2 is an option of its own, on the same contents.
+                  (fromContents.proposed2 ?? (basis2 ? fromContents.proposed1 : null))
                 : sectionOption2(section)?.trim() || null;
               // Every section ticked can have add-on covers added (client, 16 Nov 2026), not only
               // those the Coverage sections master lists covers for; read-only, only when it has
               // some.
               const details =
                 included &&
-                (annexureSection || hasLines || hasBasis(code) || covers.length > 0 || !readOnly);
+                (annexureSection ||
+                  hasLines ||
+                  hasBasis(code) ||
+                  floaterSection ||
+                  (section.byLocation?.length ?? 0) > 0 ||
+                  covers.length > 0 ||
+                  !readOnly);
               const columnCount = renewal ? 4 : 3;
               return (
                 <Fragment key={code}>
@@ -810,9 +1031,11 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
                               <span className="block text-xs font-normal text-muted-foreground">
                                 {contentsBased
                                   ? 'Fire contents'
-                                  : fromAnnexure
+                                  : source === 'annexure'
                                     ? 'From the annexure'
-                                    : (SUM_INSURED_FROM[code] ?? 'From the lines')}
+                                    : source === 'lines'
+                                      ? (SUM_INSURED_FROM[code] ?? 'From the lines')
+                                      : 'From the locations'}
                               </span>
                             </span>
                           ) : (
@@ -888,10 +1111,10 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
                                 basis
                                   ? {
                                       existing: fromContents.existing
-                                        ? onBasis(fromContents.existing, basis)
+                                        ? onBasis(fromContents.existing, existingBasis ?? basis)
                                         : null,
                                       proposed1: option1 ? onBasis(option1, basis) : null,
-                                      proposed2: onBasis(option2Value, basis),
+                                      proposed2: onBasis(option2Value, basis2 ?? basis),
                                     }
                                   : null
                               }
@@ -907,6 +1130,22 @@ function OtherSections({ record, readOnly }: { record: ProposalRecord; readOnly:
                           ) : hasLines ? (
                             <SectionLines index={index} code={code} name={name} renewal={renewal} />
                           ) : null}
+                          {floaterSection ? (
+                            <FloaterPlaces
+                              index={index}
+                              name={name}
+                              proposalId={record.id}
+                              readOnly={readOnly}
+                            />
+                          ) : contentsBased ? (
+                            <ContentsSplit
+                              name={name}
+                              total={fromContents.proposed1}
+                              locationName={locationName}
+                            />
+                          ) : (
+                            <SectionSplit index={index} name={name} locationName={locationName} />
+                          )}
                           <CoverToggles
                             path={`sections.${index}.covers`}
                             covers={covers}

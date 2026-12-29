@@ -1,10 +1,11 @@
 import {
+  FIRE_GROUPS,
   FIRE_ITEMS,
   OTHER_SECTION_LABELS,
   RISK_DETAIL_FIELDS,
   type DataSheetImport,
 } from '@/shared';
-import type { DataSheetForm } from './data-sheet';
+import { blankFireExtra, sumRupeesOf, withAmount, type DataSheetForm } from './data-sheet';
 
 // The client's Data Sheet workbook, as read by the API, put into the Data Sheet form: each sheet
 // fills the location it is mapped to (its Fire lines replace the location's, its answers fill
@@ -24,15 +25,29 @@ const blank = (value: string | null | undefined) => value ?? '';
 
 /**
  * The form with the workbook's values. `mapping` gives, by sheet (in the workbook's order), the
- * case location it fills; null leaves the sheet out.
+ * case location it fills; null leaves the sheet out. `continues`: a renewal or roll over, whose
+ * Existing column the workbook fills too.
  */
 export function applyDataSheetImport(
   values: DataSheetForm,
   imported: DataSheetImport,
   mapping: readonly (string | null)[],
+  continues = false,
 ): { values: DataSheetForm; summary: ImportSummary } {
   const summary: ImportSummary = { locations: [], sections: [], skipped: [] };
   const locations = values.locations.map((location) => ({ ...location }));
+  // Rows added after item 7 are matched to the case's by their description.
+  const extras = (values.fireExtras ?? []).map((extra) => ({ ...extra }));
+  const importedExisting = new Map<string, string[]>();
+  const extraFor = (description: string) => {
+    const wanted = description.trim().toLowerCase();
+    let extra = extras.find((item) => item.description.trim().toLowerCase() === wanted);
+    if (!extra) {
+      extra = blankFireExtra(description);
+      extras.push(extra);
+    }
+    return extra;
+  };
   imported.locations.forEach((sheet, index) => {
     const locationId = mapping[index] ?? null;
     const target = locations.find((location) => location.locationId === locationId);
@@ -58,6 +73,17 @@ export function applyDataSheetImport(
       ratePerSqFt: blank(building.ratePerSqFt),
       amount: blank(building.amount),
     }));
+    target.extras = sheet.extras.reduce<NonNullable<typeof target.extras>>((entries, row) => {
+      const extra = extraFor(row.description);
+      if (row.existing) {
+        importedExisting.set(extra.id, [...(importedExisting.get(extra.id) ?? []), row.existing]);
+      }
+      // Two rows of one description at a location add up.
+      const before = entries.find((entry) => entry.id === extra.id)?.amount ?? '0';
+      return row.amount
+        ? withAmount(entries, 'id', extra.id, sumRupeesOf([before, row.amount]))
+        : entries;
+    }, []);
     if (sheet.hypothecation) target.hypothecation = sheet.hypothecation;
     if (sheet.openStock) target.openStock = sheet.openStock;
     target.risk = {
@@ -106,7 +132,52 @@ export function applyDataSheetImport(
       );
     }
   }
-  return { values: { ...values, locations, sections }, summary };
+  const next = { ...values, locations, sections, fireExtras: extras };
+  return {
+    values: continues && imported.existing ? withExisting(next, imported, importedExisting) : next,
+    summary,
+  };
+}
+
+/** The Existing column from the workbook: what it gives replaces the form's, blanks keep it. */
+function withExisting(
+  values: DataSheetForm,
+  imported: DataSheetImport,
+  extras: ReadonlyMap<string, string[]>,
+): DataSheetForm {
+  const given = imported.existing;
+  const before = values.existing;
+  if (!given) return values;
+  const lines = new Map(given.fireLines.map((line) => [line.group, line.amount]));
+  return {
+    ...values,
+    existing: {
+      ...before,
+      insurer: given.insurer ?? before?.insurer ?? '',
+      policyNumber: given.policyNumber ?? before?.policyNumber ?? '',
+      netPremium: given.netPremium ?? before?.netPremium ?? '',
+      premiumInclGst: given.premiumInclGst ?? before?.premiumInclGst ?? '',
+      fireTotal: lines.size > 0 ? '' : (before?.fireTotal ?? ''),
+      fireLines: FIRE_GROUPS.map((group) => ({
+        group,
+        amount:
+          lines.get(group) ?? before?.fireLines.find((line) => line.group === group)?.amount ?? '',
+      })),
+    },
+    fireExtras: (values.fireExtras ?? []).map((extra) => {
+      const figures = extras.get(extra.id);
+      return figures ? { ...extra, existing: sumRupeesOf(figures) } : extra;
+    }),
+    sections: values.sections.map((section) => {
+      const found = given.sections.find((item) => item.code === section.code);
+      if (!found) return section;
+      return {
+        ...section,
+        existing: found.amount ?? section.existing,
+        existingLines: { ...section.existingLines, ...found.lines },
+      };
+    }),
+  };
 }
 
 /** The sheet-to-location mapping the API suggests, each location used once. */

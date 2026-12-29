@@ -168,7 +168,7 @@ export function EbRequirementsForm({ record }: { record: EbCaseRecord }) {
           <AlertDescription>
             {record.stage === 'CLOSED' || record.placed
               ? 'Nothing on it can change.'
-              : 'The RFQ has been sent to an insurer, so the Data Sheet stays as sent.'}
+              : 'The client accepted the terms, so the Data Sheet stays as it is.'}
           </AlertDescription>
         </Alert>
       ) : record.missingItems.length > 0 ? (

@@ -38,6 +38,7 @@ import {
   GHI_COVERAGE_TYPE_LABELS,
   GHI_GENDER_LABELS,
   GHI_RELATIONSHIPS,
+  censusRelationshipRows,
   GHI_RELATIONSHIP_LABELS,
   formatDate,
   type GhiCaseRecord,
@@ -62,8 +63,8 @@ export function CensusPanel({ record }: { record: GhiCaseRecord }) {
           <CircleAlert aria-hidden="true" />
           <AlertTitle>The census is locked</AlertTitle>
           <AlertDescription>
-            The RFQ has gone to an insurer with this census. Changes after this are endorsements
-            (not handled in the app yet).
+            The final terms are agreed on this census. Changes after this are endorsements (not
+            handled in the app yet).
           </AlertDescription>
         </Alert>
       ) : null}
@@ -132,10 +133,7 @@ function SummaryCard({ summary }: { summary: GhiCensusSummary }) {
           <SmallTable
             caption="Lives by relationship"
             head={['Relationship', 'Lives']}
-            rows={GHI_RELATIONSHIPS.map((key) => [
-              GHI_RELATIONSHIP_LABELS[key],
-              String(summary.byRelationship[key] ?? 0),
-            ])}
+            rows={censusRelationshipRows(summary).map((row) => [row.label, String(row.lives)])}
           />
           <SmallTable
             caption={summary.ageBands ? `Lives by age (${summary.ageBands.name})` : 'Lives by age'}

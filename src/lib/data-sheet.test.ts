@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FIRE_GROUPS, FIRE_ITEMS, OTHER_SECTIONS, type DataSheetInput } from '@/shared';
+import {
+  DEFAULT_PRINT_OPTIONS,
+  FIRE_GROUPS,
+  FIRE_ITEMS,
+  OTHER_SECTIONS,
+  type DataSheetInput,
+} from '@/shared';
 import {
   blankLocation,
   buildingSumInsured,
@@ -206,6 +212,8 @@ function requestOf(overrides: Partial<DataSheetInput> = {}): DataSheetInput {
     fireOption1: [],
     fireOption2: [],
     fireOption3: [],
+    fireExtras: [],
+    print: DEFAULT_PRINT_OPTIONS,
     fireCovers: [],
     product: { code: null, reason: null },
     addons: [],
@@ -220,6 +228,10 @@ function requestOf(overrides: Partial<DataSheetInput> = {}): DataSheetInput {
       lines2: {},
       existingLines: {},
       basis: null,
+      basis2: null,
+      existingBasis: null,
+      byLocation: [],
+      floater: [],
       covers: [],
       annexure: [],
     })),
@@ -251,6 +263,7 @@ describe('toDataSheetRequest', () => {
             ratePerSqFt: null,
             amount: item.key === 'STOCKS' ? '5' : null,
           })),
+          extras: [],
           hypothecation: null,
           openStock: null,
           risk: Object.fromEntries(Object.keys(blank.risk).map((key) => [key, null])) as never,
@@ -269,6 +282,10 @@ describe('toDataSheetRequest', () => {
       policyNumber: null,
       fireLines: FIRE_GROUPS.map((group) => ({ group, amount: null })),
       fireTotal: null,
+      netPremium: null,
+      premiumInclGst: null,
+      claims: null,
+      changes: null,
     };
     expect(toDataSheetRequest(requestOf({ existing: blankExisting })).existing).toBeNull();
     const typed = { ...blankExisting, insurer: 'Example General', fireTotal: '150000000' };
@@ -284,6 +301,7 @@ describe('toDataSheetRequest', () => {
           // D1: the building is in the buildings list; the contents exclude it.
           buildings: [{ name: 'Building 1', sqFt: null, ratePerSqFt: null, amount: '100000000' }],
           fire: [{ key: 'STOCKS', sqFt: null, ratePerSqFt: null, amount: '50000000' }],
+          extras: [],
           hypothecation: null,
           openStock: null,
           risk: Object.fromEntries(Object.keys(blank.risk).map((key) => [key, null])) as never,

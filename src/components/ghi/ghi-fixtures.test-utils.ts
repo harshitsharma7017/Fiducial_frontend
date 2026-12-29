@@ -42,7 +42,9 @@ export function ghiCase(overrides: Partial<GhiCaseRecord> = {}): GhiCaseRecord {
     requirements: { ...requirements, claims: [] },
     missing: [],
     ageReferenceDate: '2026-11-01',
+    issued: false,
     locked: false,
+    dataSheetVersion: 1,
     requirementsRevision: 1,
     censusRevision: 1,
     insurers: [],
@@ -117,6 +119,8 @@ export function qcr(overrides: Partial<GhiQcr> = {}): GhiQcr {
     version: 1,
     status: 'DRAFT',
     latest: true,
+    dataSheetVersion: 1,
+    outOfDate: false,
     columns: [
       {
         quoteId: '3'.repeat(24),

@@ -2,13 +2,13 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle, Plus, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
-import { useForm, useWatch, type DefaultValues } from 'react-hook-form';
+import { useId, useState, type ReactNode } from 'react';
+import { useForm, useFormContext, useWatch, type DefaultValues } from 'react-hook-form';
 import { AddressFieldset } from '@/components/clients/address-fieldset';
 import { ContactsFieldset } from '@/components/forms/contacts-fieldset';
-import { OccupancyField } from '@/components/rating/occupancy-picker';
+import { OccupancyField, OccupancyPicker } from '@/components/rating/occupancy-picker';
 import { errorMessage } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   Sheet,
   SheetContent,
@@ -39,6 +40,9 @@ import {
   CreateClientRequestSchema,
   GSTIN_EXAMPLE,
   GST_STATE_CODES,
+  MAX_OTHER_GSTINS,
+  MAX_OTHER_OCCUPANCIES,
+  NewClientRequestSchema,
   gstinProblem,
   type Client,
   type CreateClientFormValues,
@@ -60,6 +64,7 @@ function toFormValues(
     return {
       name: prefill.name ?? '',
       gstin: prefill.gstin ?? '',
+      otherGstins: [],
       address: {
         line1: prefill.line1?.slice(0, 200) ?? '',
         line2: '',
@@ -72,11 +77,13 @@ function toFormValues(
       pan: '',
       aadhaar: '',
       occupancyCode: '',
+      otherOccupancyCodes: [],
     };
   }
   return {
     name: client.name,
     gstin: client.gstin ?? '',
+    otherGstins: client.otherGstins,
     address: {
       ...client.address,
       line2: client.address.line2 ?? '',
@@ -93,6 +100,7 @@ function toFormValues(
     // The stored Aadhaar number is never sent here: blank keeps it.
     aadhaar: '',
     occupancyCode: client.occupancy?.tacCode ?? '',
+    otherOccupancyCodes: client.otherOccupancies.map((occupancy) => occupancy.tacCode),
   };
 }
 
@@ -105,8 +113,134 @@ function GstinHint({ value }: { value: string }) {
     <FormDescription>
       {state
         ? `Valid GSTIN, registered in ${state}.`
-        : `15 characters, for example ${GSTIN_EXAMPLE}. Leave empty if the insured has no GST registration.`}
+        : `15 characters, for example ${GSTIN_EXAMPLE}. If the insured has no GST registration, enter the PAN below instead.`}
     </FormDescription>
+  );
+}
+
+/** The client's further GST registrations, one input each. */
+function OtherGstins() {
+  const form = useFormContext<CreateClientFormValues>();
+  const gstins = useWatch({ control: form.control, name: 'otherGstins' }) ?? [];
+  const set = (next: string[]) => {
+    form.clearErrors('otherGstins');
+    form.setValue('otherGstins', next, { shouldDirty: true });
+  };
+  return (
+    <div className="grid gap-3">
+      {gstins.map((_, index) => (
+        <FormField
+          key={index}
+          control={form.control}
+          name={`otherGstins.${index}`}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>GSTIN {index + 2}</FormLabel>
+              <div className="flex gap-2">
+                <FormControl>
+                  <Input
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={20}
+                    className="tabular uppercase"
+                    {...field}
+                    value={field.value ?? ''}
+                  />
+                </FormControl>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => set(gstins.filter((_item, at) => at !== index))}
+                >
+                  <X aria-hidden="true" />
+                  <span className="sr-only">Remove GSTIN {index + 2}</span>
+                </Button>
+              </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      ))}
+      {gstins.length < MAX_OTHER_GSTINS ? (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={() => set([...gstins, ''])}>
+            <Plus aria-hidden="true" />
+            Add another GSTIN
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The client's further occupancies: picked one at a time from the master, each removable. */
+function OtherOccupancies({ initial }: { initial: Client['otherOccupancies'] }) {
+  const form = useFormContext<CreateClientFormValues>();
+  const [chosen, setChosen] = useState(initial);
+  const pickerId = useId();
+  // A new picker after each choice, so it is empty for the next.
+  const [round, setRound] = useState(0);
+  const main = useWatch({ control: form.control, name: 'occupancyCode' });
+  const set = (next: Client['otherOccupancies']) => {
+    setChosen(next);
+    form.clearErrors('otherOccupancyCodes');
+    form.setValue(
+      'otherOccupancyCodes',
+      next.map((occupancy) => occupancy.tacCode),
+      { shouldDirty: true },
+    );
+  };
+  const problem = form.formState.errors.otherOccupancyCodes;
+  const message = problem?.message ?? problem?.find?.((item) => item?.message)?.message;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={pickerId}>Other occupancies (optional)</Label>
+      {chosen.length > 0 ? (
+        <ul className="grid gap-1" aria-label="Other occupancies">
+          {chosen.map((occupancy) => (
+            <li
+              key={occupancy.tacCode}
+              className="flex items-center justify-between gap-2 rounded-md border px-3 py-1 text-sm"
+            >
+              <span>
+                <span className="tabular">{occupancy.tacCode}</span> — {occupancy.description}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={() => set(chosen.filter((item) => item.tacCode !== occupancy.tacCode))}
+              >
+                <X aria-hidden="true" />
+                <span className="sr-only">Remove occupancy {occupancy.tacCode}</span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {chosen.length < MAX_OTHER_OCCUPANCIES ? (
+        <OccupancyPicker
+          key={round}
+          id={pickerId}
+          onSelect={(choice) => {
+            if (!choice) return;
+            const known =
+              choice.tacCode === main || chosen.some((item) => item.tacCode === choice.tacCode);
+            if (!known) {
+              set([...chosen, { tacCode: choice.tacCode, description: choice.description }]);
+            }
+            setRound((value) => value + 1);
+          }}
+        />
+      ) : null}
+      <p className="text-sm text-muted-foreground">
+        For a client with more than one kind of business. Set on a risk location, each applies
+        there.
+      </p>
+      {message ? <p className="text-sm text-destructive">{message}</p> : null}
+    </div>
   );
 }
 
@@ -122,7 +256,8 @@ function ClientForm({
   const queryClient = useQueryClient();
   const [generalError, setGeneralError] = useState<unknown>(null);
   const form = useForm<CreateClientFormValues, unknown, CreateClientRequest>({
-    resolver: zodResolver(CreateClientRequestSchema),
+    // A new client is recorded with its GSTIN or PAN; one recorded before may have neither.
+    resolver: zodResolver(client ? CreateClientRequestSchema : NewClientRequestSchema),
     defaultValues: toFormValues(client, prefill),
     mode: 'onTouched',
   });
@@ -161,7 +296,15 @@ function ClientForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+      <form
+        // Opened from inside another form (a new proposal), this one alone is submitted.
+        onSubmit={(event) => {
+          event.stopPropagation();
+          void onSubmit(event);
+        }}
+        noValidate
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <div className="grid flex-1 gap-5 overflow-y-auto p-5">
           {generalError ? (
             <Alert variant="destructive" role="alert">
@@ -202,6 +345,7 @@ function ClientForm({
               </FormItem>
             )}
           />
+          <OtherGstins />
           <FormField
             control={form.control}
             name="natureOfBusiness"
@@ -234,19 +378,20 @@ function ClientForm({
                 />
                 <FormDescription>
                   From the active IIB occupancy master. Risk locations use it unless they have their
-                  own. Leave blank if not known yet: it must be added before a Property proposal can
-                  be started, and once recorded it can be changed but not removed.
+                  own. Leave blank if not known yet: the RFQ of a Property proposal needs it, and
+                  once recorded it can be changed but not removed.
                 </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
+          <OtherOccupancies initial={client?.otherOccupancies ?? []} />
           <FormField
             control={form.control}
             name="pan"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>PAN (optional)</FormLabel>
+                <FormLabel>PAN{client ? ' (optional)' : ' (required without a GSTIN)'}</FormLabel>
                 <FormControl>
                   <Input
                     autoComplete="off"

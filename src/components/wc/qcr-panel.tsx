@@ -115,7 +115,9 @@ export function WcQcrPanel({ record, canEdit }: { record: WcCase; canEdit: boole
                             ) : (
                               <>
                                 {rupees(premium)}
-                                {record.quotes.length > 1 && Number(premium) === lowest ? (
+                                {record.print.lowestPremium &&
+                                record.quotes.length > 1 &&
+                                Number(premium) === lowest ? (
                                   <Badge variant="success" className="ml-1">
                                     Lowest
                                   </Badge>

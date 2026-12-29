@@ -9,6 +9,7 @@ import {
   type TermDraft,
   type TermSuggestion,
 } from '@/components/liability/terms-editor';
+import { PrintOptionsCard } from '@/components/data-sheet/print-options';
 import { ErrorState, errorMessage } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { TextList } from '@/components/wc/text-list';
 import { toast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api-client';
+import { CHANGED_CLASS } from '@/lib/differs';
+import { cn } from '@/lib/utils';
 import { newRowId, specialtyKeys, specialtyTemplateQuery } from '@/lib/specialty/api';
 import {
   MAX_SPECIALTY_CONDITIONS,
@@ -53,6 +56,7 @@ import {
   type SpecialtyLineItem,
   type SpecialtyTable,
   type SpecialtyTemplate,
+  type PrintOptions,
 } from '@/shared';
 
 interface ItemDraft {
@@ -68,6 +72,7 @@ interface ItemDraft {
 type ExistingDraft = Record<keyof SpecialtyExistingPolicy, string>;
 
 interface Draft {
+  print: PrintOptions;
   dueDate: string;
   policyStart: string;
   policyEnd: string;
@@ -105,6 +110,7 @@ const EXISTING_KEYS = [
 ] as const satisfies readonly (keyof SpecialtyExistingPolicy)[];
 
 const draftOf = (record: SpecialtyCase): Draft => ({
+  print: record.print,
   dueDate: record.dueDate,
   policyStart: record.policyStart,
   policyEnd: record.policyEnd,
@@ -156,6 +162,7 @@ function inputOf(draft: Draft) {
   const totals = tableTotals(draft.tables);
   const existing = draft.existing;
   return {
+    print: draft.print,
     dueDate: draft.dueDate,
     policyStart: draft.policyStart,
     policyEnd: draft.policyEnd,
@@ -178,6 +185,8 @@ function inputOf(draft: Draft) {
       group: row.group,
       label: row.label.trim(),
       detail: row.detail?.trim() ? row.detail.trim() : null,
+      existing: row.existing,
+      proposed: row.proposed,
     })),
     tables: draft.tables.map((table) => ({
       ...table,
@@ -507,15 +516,15 @@ function Editor({
         <CardHeader>
           <CardTitle>Warranties, exclusions, clauses and conditions</CardTitle>
           <CardDescription>
-            {features.conditionsOnRfq
-              ? 'Printed on the RFQ. '
-              : 'Left off the RFQ: they depend on the insurer’s quote. '}
-            On the Quotes tab, tick those each insurer accepts and add its own lines.
+            What the RFQ prints of them is chosen under “Shown on the documents” below; the QCR
+            prints them all. On the Quotes tab, tick those each insurer accepts and add its own
+            lines.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <ConditionsEditor
             rows={draft.conditions}
+            withExisting={withExisting}
             suggestions={template.conditions}
             disabled={disabled}
             onChange={(conditions) => update({ conditions })}
@@ -705,6 +714,12 @@ function Editor({
           </CardContent>
         </Card>
       ) : null}
+
+      <PrintOptionsCard
+        value={draft.print}
+        onChange={(print) => update({ print })}
+        disabled={disabled}
+      />
 
       {canEdit ? (
         <div className="sticky bottom-0 z-10 grid gap-2 border-t bg-background/95 py-3 backdrop-blur">
@@ -1195,11 +1210,14 @@ function TableEditor({
  */
 function ConditionsEditor({
   rows,
+  withExisting,
   suggestions,
   disabled,
   onChange,
 }: {
   rows: readonly SpecialtyCondition[];
+  /** Renewals and roll overs: which are on the existing policy is ticked too. */
+  withExisting: boolean;
   suggestions: readonly SpecialtyCondition[];
   disabled: boolean;
   onChange: (rows: SpecialtyCondition[]) => void;
@@ -1226,7 +1244,14 @@ function ConditionsEditor({
         rows,
         known
           ? { ...known, id: newRowId('k') }
-          : { id: newRowId('k'), group: group || null, label: text, detail: null },
+          : {
+              id: newRowId('k'),
+              group: group || null,
+              label: text,
+              detail: null,
+              existing: false,
+              proposed: true,
+            },
       ),
     );
     setLabel('');
@@ -1265,6 +1290,27 @@ function ConditionsEditor({
                         onChange={(event) => set(index, { detail: event.target.value })}
                       />
                     ) : null}
+                  </div>
+                  <div
+                    className={cn(
+                      'flex gap-3 rounded-md px-2 py-2 text-xs',
+                      withExisting && row.existing !== row.proposed && CHANGED_CLASS,
+                    )}
+                  >
+                    {(withExisting
+                      ? (['existing', 'proposed'] as const)
+                      : (['proposed'] as const)
+                    ).map((side) => (
+                      <label key={side} className="flex items-center gap-1.5">
+                        <Checkbox
+                          aria-label={`Line ${index + 1}: ${side}`}
+                          checked={row[side]}
+                          disabled={disabled}
+                          onCheckedChange={(value) => set(index, { [side]: value === true })}
+                        />
+                        {side === 'existing' ? 'Existing' : 'Proposed'}
+                      </label>
+                    ))}
                   </div>
                   {disabled ? null : (
                     <Button

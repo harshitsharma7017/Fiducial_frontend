@@ -47,6 +47,59 @@ import {
 const rupees = (value: string | null | undefined) =>
   value === null || value === undefined ? '—' : formatInr(wholeRupees(value));
 
+/** "On 1st loss basis 25% of sum insured", or each column's basis where they differ. */
+function basisLabel(section: ProposalRecord['sections'][number]): string {
+  const { basis, basis2, existingBasis } = section;
+  if (!basis) return '';
+  const on = (value: typeof basis | null) => BURGLARY_BASIS_LABELS[value ?? basis];
+  if ((basis2 ?? basis) === basis && (existingBasis ?? basis) === basis) return `On ${on(basis)}`;
+  return [
+    section.basisAmounts?.existing ? `Existing on ${on(existingBasis)}` : null,
+    `Option 1 on ${on(basis)}`,
+    section.basisAmounts?.proposed2 ? `Option 2 on ${on(basis2)}` : null,
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+/** A section's sum insured by risk location, and the places a floater covers. */
+function SectionPlaces({
+  record,
+  section,
+}: {
+  record: ProposalRecord;
+  section: ProposalRecord['sections'][number];
+}) {
+  const places = [
+    ...section.byLocation.map((entry) => ({
+      place:
+        record.locations.find((location) => location.locationId === entry.locationId)?.location
+          ?.name ?? 'Location',
+      amount: entry.amount,
+    })),
+    ...section.floater.map((entry) => ({
+      place: [entry.address, entry.pincode].filter(Boolean).join(', '),
+      amount: entry.sumInsured,
+    })),
+  ];
+  if (places.length === 0) return null;
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium">
+        {section.name} by location ({places.length})
+      </summary>
+      <ol className="mt-1 list-decimal pl-5">
+        {places.map((entry, index) => (
+          <li key={index}>
+            {entry.place}
+            {entry.amount === null ? '' : ` — ${rupees(entry.amount)}`}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 type Claim = ProposalRecord['claims'][number];
 
 export interface PreviewEditing {
@@ -257,6 +310,13 @@ export function RfqPreview({
                 p2: line.proposed2,
                 p3: line.proposed3,
               })),
+            ...record.fire.extras.map((extra) => ({
+              label: extra.description,
+              existing: extra.existing,
+              p1: extra.proposed1,
+              p2: extra.proposed2,
+              p3: extra.proposed3,
+            })),
             {
               label: 'Total Sum Insured - Fire & Allied Perils',
               existing: record.fire.existing,
@@ -276,37 +336,39 @@ export function RfqPreview({
             label: string;
           }[];
           return (
-            <FiguresTable
-              key={section.code}
-              caption={section.name}
-              renewal={renewal}
-              rows={[
-                ...lines.map((line) => ({
-                  label: line.label,
-                  existing: section.existingLines[line.key] ?? null,
-                  p1: section.lines[line.key] ?? null,
-                  p2: section.lines2[line.key] ?? null,
-                })),
-                {
-                  label: isAnnexureSection(section.code) ? 'As per Annexure' : 'Sum insured',
-                  existing: section.existing,
-                  p1: section.proposed1,
-                  p2: section.proposed2,
-                  total: true,
-                },
-                ...(section.basis && section.basisAmounts
-                  ? [
-                      {
-                        label: `On ${BURGLARY_BASIS_LABELS[section.basis]}`,
-                        existing: null,
-                        p1: section.basisAmounts.proposed1,
-                        p2: section.basisAmounts.proposed2,
-                      },
-                    ]
-                  : []),
-              ]}
-              covers={section.covers}
-            />
+            <div key={section.code} className="grid gap-2">
+              <FiguresTable
+                caption={section.name}
+                renewal={renewal}
+                rows={[
+                  ...lines.map((line) => ({
+                    label: line.label,
+                    existing: section.existingLines[line.key] ?? null,
+                    p1: section.lines[line.key] ?? null,
+                    p2: section.lines2[line.key] ?? null,
+                  })),
+                  {
+                    label: isAnnexureSection(section.code) ? 'As per Annexure' : 'Sum insured',
+                    existing: section.existing,
+                    p1: section.proposed1,
+                    p2: section.proposed2,
+                    total: true,
+                  },
+                  ...(section.basis && section.basisAmounts
+                    ? [
+                        {
+                          label: basisLabel(section),
+                          existing: section.basisAmounts.existing ?? null,
+                          p1: section.basisAmounts.proposed1,
+                          p2: section.basisAmounts.proposed2,
+                        },
+                      ]
+                    : []),
+                ]}
+                covers={section.covers}
+              />
+              <SectionPlaces record={record} section={section} />
+            </div>
           );
         })}
         {/* B5: the "Not required: …" line is removed; Not-required sections are simply omitted. */}
@@ -347,7 +409,7 @@ export function RfqPreview({
               />
             </div>
           ) : record.notes ? (
-            <p>Notes for the insurers: {record.notes}</p>
+            <p>Note to Insurer: {record.notes}</p>
           ) : null}
         </div>
         {record.addons.length > 0 ? (

@@ -21,7 +21,9 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api-client';
+import { CHANGED_CLASS, differs } from '@/lib/differs';
 import { specialtyKeys } from '@/lib/specialty/api';
+import { cn } from '@/lib/utils';
 import {
   SPECIALTY_FEATURES,
   SpecialtyCaseSchema,
@@ -78,11 +80,9 @@ export function SpecialtyQcrPanel({
   });
   const disabled = !canEdit || save.isPending;
   const terms = [
-    { heading: 'Sum insured items', rows: record.items },
-    { heading: 'Coverages', rows: record.covers },
     { heading: 'Excess / deductible', rows: record.excesses },
+    { heading: 'Coverages', rows: record.covers },
   ].filter((block) => block.rows.length > 0);
-  const columns = record.quotes.length + 1;
 
   return (
     <Card>
@@ -102,6 +102,15 @@ export function SpecialtyQcrPanel({
           <EmptyState title="No quotes yet" description="Record the insurers’ quotes first." />
         ) : (
           <>
+            {record.items.length > 0 ? (
+              <ComparedLines
+                title={`Sum insured compared line by line${
+                  record.totalSumInsured ? `: total ${rupees(record.totalSumInsured)}` : ''
+                }`}
+                record={record}
+                blocks={[{ heading: 'Sum insured items', rows: record.items }]}
+              />
+            ) : null}
             <div className="overflow-x-auto rounded-md border">
               <Table>
                 <TableHeader>
@@ -144,7 +153,7 @@ export function SpecialtyQcrPanel({
                                 <span className="grid justify-items-end">
                                   <span>
                                     {rupees(figures.totalPremium)}
-                                    {lowest === quote.insurerId ? (
+                                    {record.print.lowestPremium && lowest === quote.insurerId ? (
                                       <Badge variant="success" className="ml-1">
                                         Lowest
                                       </Badge>
@@ -181,112 +190,12 @@ export function SpecialtyQcrPanel({
               </Table>
             </div>
             {terms.length > 0 || record.conditions.length > 0 ? (
-              <details className="group rounded-md border">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="size-4 transition-transform group-open:rotate-90"
-                  />
-                  Terms compared line by line
-                </summary>
-                <div className="overflow-x-auto border-t">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="min-w-64">Line</TableHead>
-                        {record.quotes.map((quote) => (
-                          <TableHead key={quote.insurerId} className="min-w-40">
-                            {quote.insurerName}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {terms.map((block) => (
-                        <Fragment key={block.heading}>
-                          <TableRow className="bg-muted/50 hover:bg-muted/50">
-                            <TableCell
-                              colSpan={columns}
-                              className="text-xs font-semibold text-primary"
-                            >
-                              {block.heading}
-                            </TableCell>
-                          </TableRow>
-                          {block.rows.map((row) => (
-                            <TableRow key={row.id}>
-                              <TableCell>
-                                {row.label}
-                                {row.proposed && block.heading !== 'Sum insured items' ? (
-                                  <span className="text-muted-foreground">
-                                    {' '}
-                                    (proposed: {row.proposed})
-                                  </span>
-                                ) : null}
-                              </TableCell>
-                              {record.quotes.map((quote) => (
-                                <TableCell key={quote.insurerId}>
-                                  {quote.responses[row.id] ?? (
-                                    <span className="text-muted-foreground">—</span>
-                                  )}
-                                </TableCell>
-                              ))}
-                            </TableRow>
-                          ))}
-                        </Fragment>
-                      ))}
-                      {record.conditions.length > 0 ? (
-                        <>
-                          <TableRow className="bg-muted/50 hover:bg-muted/50">
-                            <TableCell
-                              colSpan={columns}
-                              className="text-xs font-semibold text-primary"
-                            >
-                              Warranties, exclusions, clauses and conditions
-                            </TableCell>
-                          </TableRow>
-                          {record.conditions.map((row) => (
-                            <TableRow key={row.id}>
-                              <TableCell className="max-w-md">
-                                <span className="line-clamp-2">{row.label}</span>
-                              </TableCell>
-                              {record.quotes.map((quote) => (
-                                <TableCell key={quote.insurerId}>
-                                  {quote.accepted.includes(row.id) ? (
-                                    <Check className="size-4 text-success" aria-label="Accepted" />
-                                  ) : (
-                                    <X
-                                      className="size-4 text-destructive"
-                                      aria-label="Not accepted"
-                                    />
-                                  )}
-                                </TableCell>
-                              ))}
-                            </TableRow>
-                          ))}
-                        </>
-                      ) : null}
-                      {record.quotes.some((quote) => quote.extraConditions.length > 0) ? (
-                        <TableRow>
-                          <TableCell>Additional terms as per the insurer’s quote</TableCell>
-                          {record.quotes.map((quote) => (
-                            <TableCell key={quote.insurerId}>
-                              {quote.extraConditions.length > 0 ? (
-                                <ul className="list-disc pl-4 text-xs">
-                                  {quote.extraConditions.map((line) => (
-                                    <li key={line}>{line}</li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <span className="text-muted-foreground">—</span>
-                              )}
-                            </TableCell>
-                          ))}
-                        </TableRow>
-                      ) : null}
-                    </TableBody>
-                  </Table>
-                </div>
-              </details>
+              <ComparedLines
+                title="Terms compared line by line"
+                record={record}
+                blocks={terms}
+                withConditions
+              />
             ) : null}
           </>
         )}
@@ -347,5 +256,150 @@ export function SpecialtyQcrPanel({
         />
       </CardContent>
     </Card>
+  );
+}
+
+/** Lines of the Data Sheet with each insurer's answer; closed until opened. */
+function ComparedLines({
+  title,
+  record,
+  blocks,
+  withConditions = false,
+}: {
+  title: string;
+  record: SpecialtyCase;
+  blocks: {
+    heading: string;
+    rows: { id: string; label: string; existing: string | null; proposed: string | null }[];
+  }[];
+  /** The wording ticked by each insurer, and what it adds, follow the lines. */
+  withConditions?: boolean;
+}) {
+  // The Existing column is a renewal's or roll over's only.
+  const withExisting = record.type !== 'NEW';
+  const columns = record.quotes.length + (withExisting ? 3 : 2);
+  const figure = (value: string | null, isItem: boolean) =>
+    value === null ? '—' : isItem ? rupees(value) : value;
+  const tick = (on: boolean, yes: string, no: string) =>
+    on ? (
+      <Check className="size-4 text-success" aria-label={yes} />
+    ) : (
+      <X className="size-4 text-destructive" aria-label={no} />
+    );
+
+  return (
+    <details className="group rounded-md border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4 transition-transform group-open:rotate-90"
+        />
+        {title}
+      </summary>
+      <div className="overflow-x-auto border-t">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="min-w-64">Line</TableHead>
+              {withExisting ? <TableHead className="min-w-32">Existing</TableHead> : null}
+              <TableHead className="min-w-32">Proposed</TableHead>
+              {record.quotes.map((quote) => (
+                <TableHead key={quote.insurerId} className="min-w-40">
+                  {quote.insurerName}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {blocks.map((block) => (
+              <Fragment key={block.heading}>
+                <TableRow className="bg-muted/50 hover:bg-muted/50">
+                  <TableCell colSpan={columns} className="text-xs font-semibold text-primary">
+                    {block.heading}
+                  </TableCell>
+                </TableRow>
+                {block.rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>{row.label}</TableCell>
+                    {withExisting ? (
+                      <TableCell>{figure(row.existing, block.rows === record.items)}</TableCell>
+                    ) : null}
+                    <TableCell
+                      className={cn(
+                        withExisting && differs(row.existing, row.proposed) && CHANGED_CLASS,
+                      )}
+                    >
+                      {figure(row.proposed, block.rows === record.items)}
+                    </TableCell>
+                    {record.quotes.map((quote) => (
+                      <TableCell key={quote.insurerId}>
+                        {quote.responses[row.id] ?? (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </Fragment>
+            ))}
+            {withConditions && record.conditions.length > 0 ? (
+              <>
+                <TableRow className="bg-muted/50 hover:bg-muted/50">
+                  <TableCell colSpan={columns} className="text-xs font-semibold text-primary">
+                    Warranties, exclusions, clauses and conditions
+                  </TableCell>
+                </TableRow>
+                {record.conditions.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="max-w-md">
+                      <span className="line-clamp-2">{row.label}</span>
+                    </TableCell>
+                    {withExisting ? (
+                      <TableCell>
+                        {tick(row.existing, 'On the existing policy', 'Not on it')}
+                      </TableCell>
+                    ) : null}
+                    <TableCell
+                      className={cn(withExisting && row.existing !== row.proposed && CHANGED_CLASS)}
+                    >
+                      {tick(row.proposed, 'Proposed', 'Not proposed')}
+                    </TableCell>
+                    {record.quotes.map((quote) => (
+                      <TableCell key={quote.insurerId}>
+                        {quote.accepted.includes(row.id) ? (
+                          <Check className="size-4 text-success" aria-label="Accepted" />
+                        ) : (
+                          <X className="size-4 text-destructive" aria-label="Not accepted" />
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </>
+            ) : null}
+            {withConditions && record.quotes.some((quote) => quote.extraConditions.length > 0) ? (
+              <TableRow>
+                <TableCell colSpan={withExisting ? 3 : 2}>
+                  Additional terms as per the insurer’s quote
+                </TableCell>
+                {record.quotes.map((quote) => (
+                  <TableCell key={quote.insurerId}>
+                    {quote.extraConditions.length > 0 ? (
+                      <ul className="list-disc pl-4 text-xs">
+                        {quote.extraConditions.map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ) : null}
+          </TableBody>
+        </Table>
+      </div>
+    </details>
   );
 }

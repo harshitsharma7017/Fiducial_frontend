@@ -48,11 +48,12 @@ export function QuotesPanel({ record, canEdit }: { record: ProposalRecord; canEd
   }
   const data = quotes.data;
   const editable = canEdit && record.stage !== 'CLOSED';
+  const complete = record.missing.length === 0;
 
   if (data.insurers.length === 0) {
     return (
       <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-        No insurers on this case yet. Choose them and send the RFQ on the Insurers and RFQ tab.
+        No insurers on this case yet. Choose them on the Insurers and RFQ tab.
       </p>
     );
   }
@@ -75,7 +76,9 @@ export function QuotesPanel({ record, canEdit }: { record: ProposalRecord; canEd
                     ? `Declined: ${insurer.declined.reason ?? 'no reason given'} (${insurer.declined.by}, ${formatDateTime(insurer.declined.at)}). Left out of the QCR.`
                     : hasRfq(insurer.status)
                       ? 'Enter each option the insurer quoted, with its mail or PDF.'
-                      : 'The RFQ has not gone to this insurer yet.'}
+                      : complete
+                        ? 'The RFQ was not sent from here. A quote received another way can still be entered.'
+                        : 'Complete the Data Sheet before entering a quote.'}
                 </CardDescription>
               </div>
             </CardHeader>
@@ -104,7 +107,7 @@ export function QuotesPanel({ record, canEdit }: { record: ProposalRecord; canEd
                           </Badge>
                         ) : null}
                       </h3>
-                      {editable && asked && hasRfq(insurer.status) ? (
+                      {editable && asked && (hasRfq(insurer.status) || complete) ? (
                         <Button
                           type="button"
                           size="sm"

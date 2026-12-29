@@ -115,11 +115,12 @@ export function MarkSentDialog({
             onChange={(event) => setDueDate(event.target.value)}
           />
         </div>
-        {record.locked ? null : (
-          <Alert variant="warning">
-            <AlertTitle>The Data Sheet will lock</AlertTitle>
+        {record.issued ? null : (
+          <Alert variant="info">
+            <AlertTitle>This fixes version {record.dataSheetVersion} of the Data Sheet</AlertTitle>
             <AlertDescription>
-              After this the figures cannot change, so every insurer quotes on the same sheet.
+              A change after this makes the next version, and the RFQ is then sent again, so every
+              insurer quotes on the same sheet.
             </AlertDescription>
           </Alert>
         )}

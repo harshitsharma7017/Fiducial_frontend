@@ -74,7 +74,6 @@ export function EbQuotesPanel({ record }: { record: EbCaseRecord }) {
     onSuccess: () => refreshGhiCase(queryClient, record.id),
   });
   const writable = canEdit && record.stage !== 'CLOSED' && !record.placed;
-  const sent = record.insurers.filter((insurer) => insurer.status !== 'NOT_SENT');
   if (quotes.isPending) return <LoadingState label="Loading quotes" />;
   if (quotes.isError)
     return <ErrorState error={quotes.error} onRetry={() => void quotes.refetch()} />;
@@ -87,7 +86,7 @@ export function EbQuotesPanel({ record }: { record: EbCaseRecord }) {
             The QCR compares each insurer’s latest recorded version; drafts never count.
           </CardDescription>
         </div>
-        {writable && sent.length > 0 ? (
+        {writable && record.insurers.length > 0 ? (
           <Button type="button" onClick={() => setEditing('new')}>
             <Plus aria-hidden="true" />
             Record a quote
@@ -99,8 +98,8 @@ export function EbQuotesPanel({ record }: { record: EbCaseRecord }) {
           <EmptyState
             title="No quote yet"
             description={
-              sent.length === 0
-                ? 'Send the RFQ first.'
+              record.insurers.length === 0
+                ? 'Choose the insurers on the RFQ tab first.'
                 : 'Record the insurers’ quotes as they arrive.'
             }
           />
@@ -223,7 +222,6 @@ function QuoteDialog({
 }) {
   const queryClient = useQueryClient();
   const gpa = record.product === 'GPA';
-  const sent = record.insurers.filter((insurer) => insurer.status !== 'NOT_SENT');
   const [insurerId, setInsurerId] = useState(quote?.insurerId ?? '');
   const [basePremium, setBasePremium] = useState(quote?.basePremium ?? '');
   // Options 2–4 (client review 4/11/2026): a premium per option; blank: not quoted.
@@ -298,7 +296,7 @@ function QuoteDialog({
               onChange={(event) => setInsurerId(event.target.value)}
             >
               <option value="">Choose the insurer</option>
-              {sent.map((insurer) => (
+              {record.insurers.map((insurer) => (
                 <option key={insurer.insurerId} value={insurer.insurerId}>
                   {insurer.company}, {insurer.branch}
                 </option>

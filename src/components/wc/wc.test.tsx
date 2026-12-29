@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/components/proposals/rfq/rfq-fixtures.test-utils';
 import {
+  DEFAULT_PRINT_OPTIONS,
   WC_DEFAULT_CLAUSES,
   WC_DEFAULT_CONDITIONS,
   legacyPermissionsOf,
@@ -37,6 +38,8 @@ const BETA = '2'.repeat(24);
 
 const record = (overrides: Partial<WcCase> = {}): WcCase => ({
   id: ID,
+  print: DEFAULT_PRINT_OPTIONS,
+  dataSheetVersion: 1,
   reference: 'WC-2026-0001',
   type: 'NEW',
   client: { id: 'c'.repeat(24), name: 'Solar Works Pvt Ltd', gstin: null, address: 'Coimbatore' },

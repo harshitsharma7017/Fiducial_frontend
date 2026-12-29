@@ -3,10 +3,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { CircleAlert, FileSpreadsheet, LoaderCircle, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { DownloadMenu, type DownloadChoice } from '@/components/data-sheet/download-menu';
 import { errorMessage } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { DownloadButton } from '@/components/ghi/ghi-ui';
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,25 @@ import { DataSheetImportSchema, type DataSheetImport, type ProposalRecord } from
 // to a location of the case (asked when it is not clear which); the form keeps the values as
 // unsaved changes, to be checked and saved.
 
+/** The Data Sheet's downloads: Excel or PDF, with the Proposed figures or left for the client. */
+export function dataSheetDownloads(
+  record: Pick<ProposalRecord, 'id' | 'reference' | 'type'>,
+  version?: number,
+): DownloadChoice[] {
+  const choice = (label: string, format: 'xlsx' | 'pdf', proposed: 'filled' | 'blank') => ({
+    label,
+    path: `proposals/${record.id}/data-sheet/download?format=${format}&proposed=${proposed}${version ? `&version=${version}` : ''}`,
+    fallbackName: `Data-Sheet-${record.reference}${version ? `-v${version}` : ''}.${format}`,
+  });
+  const blank = record.type === 'NEW' ? 'figures blank' : 'Existing filled, Proposed blank';
+  return [
+    choice('Excel, as entered', 'xlsx', 'filled'),
+    choice('PDF, as entered', 'pdf', 'filled'),
+    choice(`Excel for the client: ${blank}`, 'xlsx', 'blank'),
+    choice(`PDF for the client: ${blank}`, 'pdf', 'blank'),
+  ];
+}
+
 export function DataSheetImportControl({
   record,
   getValues,
@@ -54,7 +73,12 @@ export function DataSheetImportControl({
   } | null>(null);
 
   const apply = (imported: DataSheetImport, ids: (string | null)[], name: string) => {
-    const { values, summary } = applyDataSheetImport(getValues(), imported, ids);
+    const { values, summary } = applyDataSheetImport(
+      getValues(),
+      imported,
+      ids,
+      record.type !== 'NEW',
+    );
     onApply(values);
     setResult({ fileName: name, summary, warnings: imported.warnings });
     setMapping(null);
@@ -135,15 +159,10 @@ export function DataSheetImportControl({
           )}
           Import from Excel
         </Button>
-        <DownloadButton
-          path={`proposals/${record.id}/data-sheet/download`}
-          fallbackName={`Data-Sheet-${record.reference}.xlsx`}
-        >
-          Download Data Sheet
-        </DownloadButton>
+        <DownloadMenu choices={dataSheetDownloads(record)}>Download Data Sheet</DownloadMenu>
         <span className="text-sm text-muted-foreground">
-          Download the Data Sheet to send the client for any change (a sum insured, say); their
-          workbook, imported here, fills this form. Nothing is saved until you save.
+          Downloads show the Data Sheet as last saved. The client can fill in the Excel; imported
+          here, it fills this form. Nothing is saved until you save.
         </span>
       </div>
       {problem ? (

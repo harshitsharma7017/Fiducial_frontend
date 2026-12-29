@@ -313,7 +313,7 @@ describe('RequirementsForm', { timeout: 20_000 }, () => {
     expect(screen.getByLabelText('Premium (₹), year 1')).toHaveValue('1250000');
   });
 
-  it('is read-only once the RFQ has gone out, or for those who cannot edit', () => {
+  it('is read-only once the final terms are agreed, or for those who cannot edit', () => {
     renderWithQuery(<RequirementsForm record={ghiCase({ locked: true })} />);
     expect(screen.getByText('The Data Sheet is locked')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save Data Sheet' })).not.toBeInTheDocument();

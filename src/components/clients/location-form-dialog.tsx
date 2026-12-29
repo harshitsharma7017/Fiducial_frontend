@@ -55,15 +55,18 @@ function toFormValues(location: ClientLocation | undefined): CreateClientLocatio
   };
 }
 
+/** What the dialog needs of the client. */
+type LocationClient = Pick<Client, 'id' | 'name' | 'occupancy'>;
+
 function LocationForm({
   client,
   location,
   onSaved,
   onCancel,
 }: {
-  client: Client;
+  client: LocationClient;
   location?: ClientLocation;
-  onSaved: () => void;
+  onSaved: (saved: ClientLocation) => void;
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -97,7 +100,7 @@ function LocationForm({
         description: saved.name,
         variant: 'success',
       });
-      onSaved();
+      onSaved(saved);
     },
     onError: (error) => {
       if (!applyServerFieldErrors(error, form.setError)) setGeneralError(error);
@@ -116,7 +119,15 @@ function LocationForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={onSubmit} noValidate className="grid gap-4">
+      <form
+        // Opened from inside another form (a proposal), this one alone is submitted.
+        onSubmit={(event) => {
+          event.stopPropagation();
+          void onSubmit(event);
+        }}
+        noValidate
+        className="grid gap-4"
+      >
         {generalError ? (
           <Alert variant="destructive" role="alert">
             <AlertDescription>{errorMessage(generalError)}</AlertDescription>
@@ -262,10 +273,12 @@ export function LocationFormDialog({
   client,
   location,
   trigger,
+  onSaved,
 }: {
-  client: Client;
+  client: LocationClient;
   location?: ClientLocation;
   trigger: ReactNode;
+  onSaved?: (saved: ClientLocation) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -281,7 +294,10 @@ export function LocationFormDialog({
         <LocationForm
           client={client}
           location={location}
-          onSaved={() => setOpen(false)}
+          onSaved={(saved) => {
+            setOpen(false);
+            onSaved?.(saved);
+          }}
           onCancel={() => setOpen(false)}
         />
       </DialogContent>

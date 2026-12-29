@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Send } from 'lucide-react';
+import { ArrowRight, Copy, Send } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -40,17 +40,25 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 /**
  * The RFQ round: choose up to five insurers, check the RFQ, email it to each insurer from the
- * app (or record that it went another way), then remind and record answers. The first insurer
- * sent locks the Data Sheet.
+ * app (or record that it went another way), then remind and record answers. Mailing from here is
+ * not required to go on: quotes can be entered either way (client review, 28 Dec 2026). After the
+ * Data Sheet is revised, every insurer is due the RFQ again.
  */
-export function InsurersRfqPanel({ record }: { record: ProposalRecord }) {
+export function InsurersRfqPanel({
+  record,
+  onContinue,
+}: {
+  record: ProposalRecord;
+  onContinue?: () => void;
+}) {
   const canEdit = usePermission('property.edit');
   const canSend = usePermission('property.send');
   const canExport = usePermission('property.export');
   const mail = useMailStatus();
   // Unknown (the user cannot read the settings) counts as on until a send says otherwise.
   const mailOn = mail?.transport !== 'off';
-  const unsent = record.insurers.filter((insurer) => insurer.status === 'NOT_SENT');
+  const unsent = record.insurers.filter((insurer) => insurer.rfqDue);
+  const revised = unsent.some((insurer) => insurer.sentAt !== null);
   const complete = record.missing.length === 0;
   // R-5: the RFQ goes to insurers only once its latest version is approved (RFQ review tab).
   const rfq = useQuery(rfqStateQuery(record.id));
@@ -104,6 +112,12 @@ export function InsurersRfqPanel({ record }: { record: ProposalRecord }) {
               number={2}
               title={mailOn ? 'Email it to the insurers' : 'Email it and mark it as sent'}
             >
+              {revised ? (
+                <p className="text-sm text-warning">
+                  The Data Sheet is now version {record.dataSheetVersion}. Send this RFQ to the
+                  insurers that have an earlier one.
+                </p>
+              ) : null}
               {unsent.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {record.insurers.length === 0
@@ -160,6 +174,21 @@ export function InsurersRfqPanel({ record }: { record: ProposalRecord }) {
                 </>
               )}
             </Step>
+            {onContinue && open && record.insurers.length > 0 ? (
+              <Step number={3} title="Go on to the quotes">
+                <p className="text-sm text-muted-foreground">
+                  {unsent.length > 0
+                    ? 'The RFQ does not have to be emailed from here: quotes can be entered as soon as the Data Sheet is complete.'
+                    : 'Enter each insurer’s quote as it comes in.'}
+                </p>
+                <div>
+                  <Button type="button" variant="outline" disabled={!complete} onClick={onContinue}>
+                    <ArrowRight aria-hidden="true" />
+                    {unsent.length > 0 ? 'Continue without emailing' : 'Open Quotes'}
+                  </Button>
+                </div>
+              </Step>
+            ) : null}
           </ol>
         </CardContent>
       </Card>

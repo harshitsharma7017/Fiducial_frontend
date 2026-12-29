@@ -90,15 +90,16 @@ export function QuotesPanel({ record }: { record: GhiCaseRecord }) {
   if (quotes.isError)
     return <ErrorState error={quotes.error} onRetry={() => void quotes.refetch()} />;
   const writable = canEdit && record.stage !== 'CLOSED' && record.finalQcr === null;
-  const sent = record.insurers.filter((insurer) => insurer.status !== 'NOT_SENT');
 
   return (
     <div className="grid gap-6">
-      {sent.length === 0 ? (
+      {record.insurers.length === 0 ? (
         <Alert variant="info">
           <CircleAlert aria-hidden="true" />
-          <AlertTitle>No insurer has the RFQ yet</AlertTitle>
-          <AlertDescription>Quotes are recorded for insurers the RFQ was sent to.</AlertDescription>
+          <AlertTitle>No insurer on this case yet</AlertTitle>
+          <AlertDescription>
+            Choose them on the RFQ tab, then record their quotes here.
+          </AlertDescription>
         </Alert>
       ) : null}
       {record.insurers.map((insurer) => {
@@ -119,10 +120,12 @@ export function QuotesPanel({ record }: { record: GhiCaseRecord }) {
                     ? `Latest: v${latest.version}, total ${inr(latest.totalPremium)}`
                     : insurer.status === 'DECLINED'
                       ? `Declined: ${insurer.declineReason ?? ''}`
-                      : 'No quote recorded yet.'}
+                      : insurer.status === 'NOT_SENT'
+                        ? 'The RFQ was not sent from here. A quote received another way can still be recorded.'
+                        : 'No quote recorded yet.'}
                 </CardDescription>
               </div>
-              {writable && insurer.status !== 'NOT_SENT' ? (
+              {writable ? (
                 draft ? (
                   <Button
                     type="button"

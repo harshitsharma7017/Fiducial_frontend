@@ -5,6 +5,7 @@ import {
   hasBasis,
   hasExistingFigures,
   isAnnexureSection,
+  isFloaterSection,
   type BurglaryBasis,
   type CoverInput,
   type OtherSection,
@@ -96,11 +97,40 @@ export function buildingsTotal(location: Pick<LocationForm, 'buildings'>): Rupee
 const totalPaise = (items: readonly FireItemValues[]) =>
   items.reduce((total, item) => total + itemPaise(item), 0n);
 
-type LocationFigures = Pick<LocationForm, 'fire' | 'buildings'>;
+type LocationFigures = Pick<LocationForm, 'fire' | 'buildings' | 'extras'>;
 
-/** The exact paise of a location: its Fire items plus its buildings (D1). */
+export type FireExtraForm = NonNullable<DataSheetForm['fireExtras']>[number];
+type FireExtraFigures = Pick<FireExtraForm, 'id' | 'existing' | 'option1' | 'option2' | 'option3'>;
+
+const rupeesPaise = (value: string | null | undefined) =>
+  WHOLE_RUPEES.test(text(value)) ? BigInt(text(value)) * 100n : 0n;
+
+/** A location's sums insured of the items added after item 7. */
+const extrasPaise = (location: Pick<LocationForm, 'extras'>) =>
+  (location.extras ?? []).reduce((total, extra) => total + rupeesPaise(extra.amount), 0n);
+
+/** Option 1 of an item added after item 7 from the locations: what each of them has for it. */
+export function extraTotal(locations: readonly LocationFigures[], id: string): Rupees {
+  return paiseToRupees(
+    locations
+      .flatMap((location) => location.extras ?? [])
+      .filter((extra) => extra.id === id)
+      .reduce((total, extra) => total + rupeesPaise(extra.amount), 0n),
+  );
+}
+
+/** Option 1 of an item added after item 7: the figure typed (renewals), else its locations'. */
+export function extraOption1(
+  locations: readonly LocationFigures[],
+  extra: Pick<FireExtraFigures, 'id' | 'option1'>,
+): Rupees {
+  const typed = text(extra.option1);
+  return WHOLE_RUPEES.test(typed) ? typed : extraTotal(locations, extra.id);
+}
+
+/** The exact paise of a location: its Fire items, its buildings (D1) and the items added. */
 const locationPaise = (location: LocationFigures) =>
-  totalPaise(location.fire) + buildingsPaise(location.buildings);
+  totalPaise(location.fire) + buildingsPaise(location.buildings) + extrasPaise(location);
 
 /** A location's total sum insured: the exact items and buildings added, then rounded. */
 export function locationTotal(location: LocationFigures): Rupees {
@@ -144,7 +174,15 @@ export function fireGroupTotals(locations: readonly LocationFigures[]): Record<F
  */
 export function contentsTotal(locations: readonly LocationFigures[]): Rupees {
   // Option A: all Fire items at every location (no group is excluded); buildings are not added.
-  return paiseToRupees(totalPaise(locations.flatMap((location) => location.fire)));
+  return paiseToRupees(locations.reduce((total, location) => total + contentsPaise(location), 0n));
+}
+
+const contentsPaise = (location: LocationFigures) =>
+  totalPaise(location.fire) + extrasPaise(location);
+
+/** The Fire contents at one location: how a Burglary on a basis splits by location. */
+export function locationContents(location: LocationFigures): Rupees {
+  return paiseToRupees(contentsPaise(location));
 }
 
 /** Non-building sum of lines (contents for Burglary). */
@@ -169,6 +207,7 @@ export function fireLinesContents(
 function contentsOption1(
   locations: readonly LocationFigures[],
   option1: readonly { group: FireGroup; amount: string | null }[] | undefined,
+  extras: readonly FireExtraFigures[],
 ): Rupees {
   const typed = new Map(
     (option1 ?? [])
@@ -186,7 +225,11 @@ function contentsOption1(
         )),
     0n,
   );
-  return paiseToRupees(paise);
+  return add([
+    paiseToRupees(paise),
+    // The items added on the case are contents too.
+    ...extras.map((extra) => extraOption1(locations, extra)),
+  ]);
 }
 
 /**
@@ -201,18 +244,23 @@ export function contentsOptions(
   option2: readonly { group: FireGroup; amount: string | null }[],
   option1?: readonly { group: FireGroup; amount: string | null }[],
   existingLines?: readonly { group: FireGroup; amount: string | null }[],
+  extras: readonly FireExtraFigures[] = [],
 ): { existing: Rupees | null; proposed1: Rupees | null; proposed2: Rupees | null } {
   // Option 2 is entered per Fire line, not per item: the Building line's Option 2 is one typed
   // figure for the whole building line (buildings included) and cannot be split into a
   // buildings-only part, so it stays out of the Burglary base — the same as before D3. Mirrors the
   // backend `contentsTotals`.
-  const seconds = option2
-    .filter((line) => line.group !== 'BUILDING')
-    .map((line) => text(line.amount))
-    .filter((value) => WHOLE_RUPEES.test(value));
+  const seconds = [
+    ...option2.filter((line) => line.group !== 'BUILDING').map((line) => text(line.amount)),
+    ...extras.map((extra) => text(extra.option2)),
+  ].filter((value) => WHOLE_RUPEES.test(value));
+  const before = [
+    fireLinesContents(existingLines) ?? '',
+    ...extras.map((extra) => text(extra.existing)),
+  ].filter((value) => WHOLE_RUPEES.test(value));
   return {
-    existing: fireLinesContents(existingLines),
-    proposed1: contentsOption1(locations, option1),
+    existing: before.length > 0 ? add(before) : null,
+    proposed1: contentsOption1(locations, option1, extras),
     proposed2: seconds.length > 0 ? add(seconds) : null,
   };
 }
@@ -254,12 +302,39 @@ export function blankBuilding(): BuildingForm {
   return { name: '', sqFt: '', ratePerSqFt: '', amount: '' };
 }
 
+/** A new item after item 7, with an id of its own that its sums insured at each location carry. */
+export function blankFireExtra(description = ''): FireExtraForm {
+  return {
+    id: crypto.randomUUID(),
+    description,
+    existing: '',
+    option1: '',
+    option2: '',
+    option3: '',
+  };
+}
+
+/** A list with one entry's amount set, the entry added when it is not there yet. */
+export function withAmount<K extends 'id' | 'locationId'>(
+  entries: readonly ({ [key in K]: string } & { amount: string | null })[] | undefined,
+  key: K,
+  id: string,
+  amount: string,
+): ({ [key in K]: string } & { amount: string | null })[] {
+  const all = entries ?? [];
+  if (all.some((entry) => entry[key] === id)) {
+    return all.map((entry) => (entry[key] === id ? { ...entry, amount } : entry));
+  }
+  return [...all, { [key]: id, amount } as { [key in K]: string } & { amount: string | null }];
+}
+
 /** A location as just added: no buildings yet, and every Fire item blank. */
 export function blankLocation(locationId: string): LocationForm {
   return {
     locationId,
     buildings: [],
     fire: FIRE_ITEMS.map((item) => ({ key: item.key, sqFt: '', ratePerSqFt: '', amount: '' })),
+    extras: [],
     hypothecation: '',
     openStock: '',
     risk: blankRisk(),
@@ -283,7 +358,9 @@ const asRupees = (value: string | null) => (value === null ? '' : wholeRupees(va
 
 /** The Existing column as form values: what the record shows, typed or (renewals) copied. */
 function existingForm(record: ProposalRecord): DataSheetForm['existing'] {
-  const anyLine = record.fire.groups.some((line) => line.existing !== null);
+  const anyLine =
+    record.fire.groups.some((line) => line.existing !== null) ||
+    record.fire.extras.some((extra) => extra.existing !== null);
   return {
     insurer: record.existing?.insurer ?? '',
     policyNumber: record.existing?.policyNumber ?? '',
@@ -292,6 +369,10 @@ function existingForm(record: ProposalRecord): DataSheetForm['existing'] {
       amount: asRupees(line.existing),
     })),
     fireTotal: anyLine ? '' : asRupees(record.fire.existing),
+    netPremium: asRupees(record.existing?.netPremium ?? null),
+    premiumInclGst: asRupees(record.existing?.premiumInclGst ?? null),
+    claims: record.existing?.claims ?? '',
+    changes: record.existing?.changes ?? '',
   };
 }
 
@@ -327,6 +408,7 @@ export function toDataSheetForm(record: ProposalRecord): DataSheetForm {
             amount: value?.amount ?? '',
           };
         }),
+        extras: location.extras.map((extra) => ({ id: extra.id, amount: extra.amount ?? '' })),
         hypothecation: location.hypothecation ?? '',
         openStock: location.openStock ?? '',
         risk: Object.fromEntries(
@@ -337,6 +419,14 @@ export function toDataSheetForm(record: ProposalRecord): DataSheetForm {
     fireOption1: FIRE_GROUPS.map((group) => ({ group, amount: option1.get(group) ?? '' })),
     fireOption2: FIRE_GROUPS.map((group) => ({ group, amount: option2.get(group) ?? '' })),
     fireOption3: FIRE_GROUPS.map((group) => ({ group, amount: option3.get(group) ?? '' })),
+    fireExtras: record.fire.extras.map((extra) => ({
+      id: extra.id,
+      description: extra.description,
+      existing: asRupees(extra.existing),
+      option1: asRupees(extra.typedOption1),
+      option2: asRupees(extra.proposed2),
+      option3: asRupees(extra.proposed3),
+    })),
     fireCovers: answered(record.fire.covers),
     // Only a product chosen on the case is a choice; a suggestion is left to follow the Fire total.
     product: {
@@ -360,6 +450,21 @@ export function toDataSheetForm(record: ProposalRecord): DataSheetForm {
       basis:
         section.basis ??
         (section.code === 'BURGLARY' && section.proposed1 === null ? 'FULL' : null),
+      basis2: section.basis2,
+      existingBasis: section.existingBasis,
+      // A Burglary on a basis splits as the Fire contents do: worked out, never typed.
+      byLocation:
+        section.code === 'BURGLARY' && section.basis !== null
+          ? []
+          : section.byLocation.map((entry) => ({
+              locationId: entry.locationId,
+              amount: wholeRupees(entry.amount),
+            })),
+      floater: section.floater.map((place) => ({
+        address: place.address,
+        pincode: place.pincode ?? '',
+        sumInsured: asRupees(place.sumInsured),
+      })),
       covers: answered(section.covers),
       annexure: section.annexure.map((row) => ({
         description: row.description,
@@ -381,6 +486,7 @@ export function toDataSheetForm(record: ProposalRecord): DataSheetForm {
       insurer: claim.insurer ?? '',
     })),
     notes: record.notes ?? '',
+    print: record.print,
   };
 }
 
@@ -432,20 +538,49 @@ export function sumOfLines(
   return add(values.map((value) => (WHOLE_RUPEES.test(value) ? value : '0')));
 }
 
+/** The total of the amounts given in a split by location or a floater's places; null when none. */
+export function splitTotal(amounts: readonly (string | null | undefined)[]): Rupees | null {
+  const given = amounts.map(text).filter((value) => WHOLE_RUPEES.test(value));
+  return given.length > 0 ? add(given) : null;
+}
+
+/** Where a section's sum insured comes from, when it is not typed. */
+export function sumInsuredSource(
+  section: Parameters<typeof sectionSumInsured>[0],
+): 'annexure' | 'lines' | 'locations' | 'floater' | null {
+  if (isAnnexureSection(section.code) && (section.annexure?.length ?? 0) > 0) return 'annexure';
+  if (sumOfLines(section.code, section.lines) !== null) return 'lines';
+  if (splitTotal((section.byLocation ?? []).map((entry) => entry.amount)) !== null) {
+    return 'locations';
+  }
+  if (splitTotal((section.floater ?? []).map((place) => place.sumInsured)) !== null) {
+    return 'floater';
+  }
+  return null;
+}
+
 /**
  * A section's sum insured as it will be saved (D-5): an annexure's total when it has rows, the
- * total of its sum insured lines when entered, else Proposed 1 as typed. The API does the same.
+ * total of its sum insured lines when entered, of its split by location, or of a floater's places,
+ * else Proposed 1 as typed. The API does the same.
  */
 export function sectionSumInsured(section: {
   code: OtherSection;
   proposed1: string | null;
   lines?: Partial<Record<string, string | null>>;
   annexure?: readonly { sumInsured: string | null }[];
+  byLocation?: readonly { amount: string | null }[];
+  floater?: readonly { sumInsured?: string | null }[];
 }): string | null {
   if (isAnnexureSection(section.code) && (section.annexure?.length ?? 0) > 0) {
     return annexureTotal(section.annexure ?? []);
   }
-  return sumOfLines(section.code, section.lines) ?? section.proposed1;
+  return (
+    sumOfLines(section.code, section.lines) ??
+    splitTotal((section.byLocation ?? []).map((entry) => entry.amount)) ??
+    splitTotal((section.floater ?? []).map((place) => place.sumInsured)) ??
+    section.proposed1
+  );
 }
 
 /** Option 2 as it will be saved: with several sum insured lines (Money), their Option 2 total. */
@@ -473,7 +608,10 @@ export function toDataSheetRequest(values: DataSheetInput): DataSheetInput {
     values.fireOption2,
     values.fireOption1,
     values.existing?.fireLines,
+    values.fireExtras,
   );
+  const locationIds = new Set(values.locations.map((location) => location.locationId));
+  const extraIds = new Set(values.fireExtras.map((extra) => extra.id));
   return {
     ...values,
     existing,
@@ -482,15 +620,28 @@ export function toDataSheetRequest(values: DataSheetInput): DataSheetInput {
       // D1: drop buildings left entirely blank, as the API does.
       buildings: (location.buildings ?? []).filter((building) => !isBlankBuilding(building)),
       fire: location.fire.filter((item) => !isBlankItem(item)),
+      extras: location.extras.filter((extra) => extra.amount !== null && extraIds.has(extra.id)),
     })),
-    sections: values.sections.map((section) => {
+    sections: values.sections.map((given) => {
+      // A location taken off the case takes its share of each section with it.
+      const section = {
+        ...given,
+        byLocation: given.byLocation.filter(
+          (entry) => entry.amount !== null && locationIds.has(entry.locationId),
+        ),
+        floater: isFloaterSection(given.code) ? given.floater : [],
+      };
       // C-3: Burglary on a basis is the Fire contents (the API works it out the same way).
       const fromContents = section.code === 'BURGLARY' && section.basis !== null;
       return {
         ...section,
         existing: fromContents ? (contents.existing ?? section.existing) : section.existing,
         proposed1: fromContents ? contents.proposed1 : sectionSumInsured(section),
-        proposed2: fromContents ? contents.proposed2 : sectionOption2(section),
+        proposed2: fromContents
+          ? // Another basis for Option 2 is an option of its own, on the same contents.
+            (contents.proposed2 ?? (section.basis2 ? contents.proposed1 : null))
+          : sectionOption2(section),
+        byLocation: fromContents ? [] : section.byLocation,
         basis: hasBasis(section.code) ? section.basis : null,
         annexure: isAnnexureSection(section.code) ? section.annexure : [],
       };

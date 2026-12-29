@@ -2,12 +2,15 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, LoaderCircle, Search } from 'lucide-react';
+import { CircleAlert, LoaderCircle, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useForm, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { ClientFormSheet } from '@/components/clients/client-form-sheet';
+import { LocationFormDialog } from '@/components/clients/location-form-dialog';
+import { OccupancyPicker } from '@/components/rating/occupancy-picker';
 import { EmptyState, ErrorState, LoadingState, errorMessage } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -28,6 +31,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { toast } from '@/hooks/use-toast';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { usePermission } from '@/hooks/use-permission';
 import { apiFetch } from '@/lib/api-client';
 import { clientLocationsQuery } from '@/lib/api/new-business';
 import { setPendingDataSheet } from '@/lib/data-sheet-import';
@@ -38,6 +42,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import {
   ClientListResponseSchema,
+  ClientSchema,
   CreateProposalRequestSchema,
   ExistingPolicyLookupSchema,
   ProposalOwnersResponseSchema,
@@ -137,6 +142,7 @@ export function NewProposalForm({ initialType = 'NEW' }: { initialType?: Proposa
     setClient(next);
     form.setValue('clientId', next?.id ?? '', { shouldValidate: form.formState.isSubmitted });
     form.setValue('locationIds', []);
+    form.setValue('gstin', undefined);
   };
 
   const listHref = `/proposals?type=${renewal ? 'existing' : 'new'}`;
@@ -215,7 +221,11 @@ export function NewProposalForm({ initialType = 'NEW' }: { initialType?: Proposa
               render={() => (
                 <FormItem>
                   {client ? (
-                    <ChosenClient client={client} onChange={() => chooseClient(null)} />
+                    <ChosenClient
+                      client={client}
+                      onChange={() => chooseClient(null)}
+                      onUpdated={setClient}
+                    />
                   ) : (
                     <ClientSearch onChoose={chooseClient} />
                   )}
@@ -223,11 +233,12 @@ export function NewProposalForm({ initialType = 'NEW' }: { initialType?: Proposa
                 </FormItem>
               )}
             />
+            {client ? <GstinChoice client={client} /> : null}
             {client && renewal ? <LastPolicy client={client} /> : null}
           </CardContent>
         </Card>
 
-        {client ? <LocationsCard client={client} /> : null}
+        {client ? <LocationsCard key={client.id} client={client} /> : null}
 
         <Card>
           <CardHeader>
@@ -283,10 +294,7 @@ export function NewProposalForm({ initialType = 'NEW' }: { initialType?: Proposa
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            disabled={create.isPending || (client !== null && client.occupancy === null)}
-          >
+          <Button type="submit" disabled={create.isPending}>
             {create.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             {renewal ? 'Create renewal' : 'Create proposal'}
           </Button>
@@ -469,7 +477,43 @@ function PolicyFact({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+/** Which of the client's GST registrations the policy is for, when it has several. */
+function GstinChoice({ client }: { client: Client }) {
+  const form = useFormContext<CreateProposalFormValues, unknown, CreateProposalRequest>();
+  const gstins = [client.gstin, ...client.otherGstins].filter((gstin) => gstin !== null);
+  if (gstins.length < 2) return null;
+  return (
+    <FormField
+      control={form.control}
+      name="gstin"
+      render={({ field }) => (
+        <FormItem className="max-w-md">
+          <FormLabel>GSTIN for this proposal</FormLabel>
+          <FormControl>
+            <NativeSelect
+              name={field.name}
+              ref={field.ref}
+              onBlur={field.onBlur}
+              value={field.value ?? gstins[0]}
+              onChange={(event) => field.onChange(event.target.value)}
+            >
+              {gstins.map((gstin) => (
+                <option key={gstin} value={gstin}>
+                  {gstin}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormControl>
+          <FormDescription>Printed on the RFQ, the QCR and the placement slip.</FormDescription>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  );
+}
+
 export function ClientSearch({ onChoose }: { onChoose: (client: Client) => void }) {
+  const canCreate = usePermission('clients.create');
   const searchId = useId();
   const [search, setSearch] = useState('');
   const q = useDebouncedValue(search.trim(), 250);
@@ -486,7 +530,20 @@ export function ClientSearch({ onChoose }: { onChoose: (client: Client) => void 
 
   return (
     <div className="grid gap-3">
-      <Label htmlFor={searchId}>Search clients by name or GSTIN</Label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={searchId}>Search clients by name or GSTIN</Label>
+        {canCreate ? (
+          <ClientFormSheet
+            onCreated={onChoose}
+            trigger={
+              <Button type="button" variant="outline" size="sm">
+                <Plus aria-hidden="true" />
+                New client
+              </Button>
+            }
+          />
+        ) : null}
+      </div>
       <div className="relative max-w-md">
         <Search
           className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
@@ -542,10 +599,60 @@ export function ClientSearch({ onChoose }: { onChoose: (client: Client) => void 
   );
 }
 
-function ChosenClient({ client, onChange }: { client: Client; onChange: () => void }) {
+/** The client's occupancy where the master has none yet: picked here and saved on the client. */
+function AddOccupancy({
+  client,
+  onUpdated,
+}: {
+  client: Client;
+  onUpdated: (client: Client) => void;
+}) {
+  const queryClient = useQueryClient();
+  const id = useId();
+  const save = useMutation({
+    mutationFn: (occupancyCode: string) =>
+      apiFetch(`clients/${client.id}`, {
+        method: 'PATCH',
+        body: { occupancyCode },
+        schema: ClientSchema,
+      }),
+    onSuccess: (saved) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.clients.all });
+      toast({ title: 'Occupancy recorded', description: saved.name, variant: 'success' });
+      onUpdated(saved);
+    },
+  });
+  return (
+    <div className="grid gap-1 pt-1">
+      <Label htmlFor={id}>Add the occupancy now</Label>
+      <OccupancyPicker
+        id={id}
+        onSelect={(choice) => {
+          if (choice) save.mutate(choice.tacCode);
+        }}
+      />
+      {save.isError ? (
+        <span role="alert" className="text-xs text-destructive">
+          {errorMessage(save.error)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function ChosenClient({
+  client,
+  onChange,
+  onUpdated,
+}: {
+  client: Client;
+  onChange: () => void;
+  onUpdated: (client: Client) => void;
+}) {
+  const canUpdate = usePermission('clients.update');
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
-      <div className="grid gap-0.5 text-sm">
+      <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
         <span className="font-medium">{client.name}</span>
         <span className="text-xs text-muted-foreground">
           {client.gstin ?? 'No GSTIN'} · {client.address.city}, {client.address.state} · Occupancy{' '}
@@ -554,10 +661,13 @@ function ChosenClient({ client, onChange }: { client: Client; onChange: () => vo
             : 'not recorded'}
         </span>
         {client.occupancy ? null : (
-          <span role="alert" className="text-xs text-destructive">
-            This client has no occupancy recorded. Add it in Masters → Clients before starting a
-            Property proposal.
-          </span>
+          <>
+            <span role="status" className="text-xs text-warning">
+              This client has no occupancy recorded. You can create the proposal without it; the RFQ
+              needs it.
+            </span>
+            {canUpdate ? <AddOccupancy client={client} onUpdated={onUpdated} /> : null}
+          </>
         )}
       </div>
       <Button type="button" variant="outline" size="sm" onClick={onChange}>
@@ -571,6 +681,14 @@ function LocationsCard({ client }: { client: Client }) {
   const locations = useQuery(clientLocationsQuery(client.id));
   const form = useFormContext<CreateProposalFormValues, unknown, CreateProposalRequest>();
   const chosen = useWatch({ control: form.control, name: 'locationIds' });
+  const queryClient = useQueryClient();
+  const canAdd = usePermission('clients.update');
+  const spreadId = useId();
+  // Single or multiple: as the client's list has it, until the user says otherwise.
+  const [spread, setSpread] = useState<'single' | 'multiple' | null>(null);
+  const multiple =
+    (spread ?? ((locations.data?.length ?? 0) > 1 ? 'multiple' : 'single')) === 'multiple';
+  const choose = (ids: string[]) => form.setValue('locationIds', ids);
 
   // Every location is ticked when the client's list first arrives; untick the ones not covered.
   // A refetch of the list (after a submit the form refused, say) keeps what was unticked.
@@ -590,10 +708,49 @@ function LocationsCard({ client }: { client: Client }) {
       <CardHeader>
         <CardTitle>Risk locations</CardTitle>
         <CardDescription>
-          The sites this proposal covers. You can add or take off locations in the Data Sheet.
+          The sites this proposal covers. Each has its own address and sums insured in the Data
+          Sheet, where you can add or take off locations later.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <fieldset className="flex flex-wrap gap-4">
+            <legend className="sr-only">Number of locations</legend>
+            {(['single', 'multiple'] as const).map((value) => (
+              <label key={value} className="flex items-center gap-2 text-sm">
+                <input
+                  type="radio"
+                  name={spreadId}
+                  value={value}
+                  checked={multiple === (value === 'multiple')}
+                  onChange={() => {
+                    setSpread(value);
+                    if (value === 'single') choose(chosen.slice(0, 1));
+                  }}
+                  className="size-4 accent-primary"
+                />
+                {value === 'single' ? 'Single location' : 'Multiple locations'}
+              </label>
+            ))}
+          </fieldset>
+          {canAdd ? (
+            <LocationFormDialog
+              client={client}
+              onSaved={(saved) => {
+                queryClient.setQueryData(clientLocationsQuery(client.id).queryKey, (known) =>
+                  known ? [...known, saved] : known,
+                );
+                choose(spread === 'single' ? [saved.id] : [...chosen, saved.id]);
+              }}
+              trigger={
+                <Button type="button" variant="outline" size="sm">
+                  <Plus aria-hidden="true" />
+                  New location
+                </Button>
+              }
+            />
+          ) : null}
+        </div>
         <FormField
           control={form.control}
           name="locationIds"
@@ -605,14 +762,8 @@ function LocationsCard({ client }: { client: Client }) {
                 <ErrorState error={locations.error} onRetry={() => void locations.refetch()} />
               ) : locations.data.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  This client has no risk locations yet.{' '}
-                  <Link
-                    href={`/masters/clients/${client.id}`}
-                    className="text-accent-strong hover:underline"
-                  >
-                    Add them on the client’s page
-                  </Link>
-                  , or create the proposal now and add them later.
+                  This client has no risk locations yet. Add one with New location, or create the
+                  proposal now and add them in the Data Sheet.
                 </p>
               ) : (
                 <fieldset className="grid gap-2">
@@ -628,19 +779,29 @@ function LocationsCard({ client }: { client: Client }) {
                           checked && 'border-primary/40 bg-primary-soft/40',
                         )}
                       >
-                        <Checkbox
-                          id={id}
-                          checked={checked}
-                          className="mt-0.5"
-                          onCheckedChange={(value) =>
-                            form.setValue(
-                              'locationIds',
-                              value === true
-                                ? [...chosen, location.id]
-                                : chosen.filter((locationId) => locationId !== location.id),
-                            )
-                          }
-                        />
+                        {multiple ? (
+                          <Checkbox
+                            id={id}
+                            checked={checked}
+                            className="mt-0.5"
+                            onCheckedChange={(value) =>
+                              choose(
+                                value === true
+                                  ? [...chosen, location.id]
+                                  : chosen.filter((locationId) => locationId !== location.id),
+                              )
+                            }
+                          />
+                        ) : (
+                          <input
+                            id={id}
+                            type="radio"
+                            name={`${spreadId}-location`}
+                            checked={checked}
+                            className="mt-0.5 size-4 accent-primary"
+                            onChange={() => choose([location.id])}
+                          />
+                        )}
                         <Label htmlFor={id} className="grid gap-0.5 font-normal">
                           <span className="font-medium">{location.name}</span>
                           <span className="text-xs text-muted-foreground">
