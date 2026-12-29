@@ -16,7 +16,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { CHANGED_CLASS, differs } from '@/lib/differs';
 import { newRowId } from '@/lib/liability/api';
+import { cn } from '@/lib/utils';
 import { LIABILITY_STATUS_SUGGESTIONS } from '@/shared';
 
 /** A deductible, coverage or exclusion line as edited: empty text for a blank value. */
@@ -141,6 +143,11 @@ export function TermsEditor({
           <option key={value} value={value} />
         ))}
       </datalist>
+      {withExisting && rows.some((row) => differs(row.existing, row.proposed)) ? (
+        <p className="text-xs text-muted-foreground">
+          Shaded: the proposed value differs from the existing policy.
+        </p>
+      ) : null}
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>
@@ -200,6 +207,9 @@ export function TermsEditor({
                     <TableCell className="align-top">
                       <Input
                         aria-label={`${noun} ${index + 1}: proposed`}
+                        className={cn(
+                          withExisting && differs(row.existing, row.proposed) && CHANGED_CLASS,
+                        )}
                         list={statusId}
                         maxLength={300}
                         value={row.proposed}

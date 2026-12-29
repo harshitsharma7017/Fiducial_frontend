@@ -5,11 +5,13 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/components/proposals/rfq/rfq-fixtures.test-utils';
 import {
+  DEFAULT_PRINT_OPTIONS,
   legacyPermissionsOf,
   type LegacyRole as Role,
   type SpecialtyCase,
   type SpecialtyTemplate,
 } from '@/shared';
+import { SpecialtyCaseView } from '@/app/(app)/specialty/[id]/specialty-case-view';
 import { SpecialtyDataSheetEditor } from './data-sheet-editor';
 import { SpecialtyPlacementPanel } from './placement-panel';
 import { SpecialtyQcrPanel } from './qcr-panel';
@@ -62,8 +64,22 @@ const template: SpecialtyTemplate = {
     { id: 'e1', group: null, label: 'Deductible / Excess', existing: null, proposed: null },
   ],
   conditions: [
-    { id: 'k1', group: 'Warranties', label: 'Warranted clean lorry receipt', detail: null },
-    { id: 'k2', group: 'Warranties', label: 'Warranted closed vehicles', detail: null },
+    {
+      id: 'k1',
+      group: 'Warranties',
+      label: 'Warranted clean lorry receipt',
+      detail: null,
+      existing: true,
+      proposed: true,
+    },
+    {
+      id: 'k2',
+      group: 'Warranties',
+      label: 'Warranted closed vehicles',
+      detail: null,
+      existing: true,
+      proposed: true,
+    },
   ],
   tables: [],
   options: [{ id: 'o1', label: 'Option 1' }],
@@ -77,6 +93,8 @@ const template: SpecialtyTemplate = {
 
 const record = (overrides: Partial<SpecialtyCase> = {}): SpecialtyCase => ({
   id: ID,
+  print: DEFAULT_PRINT_OPTIONS,
+  dataSheetVersion: 1,
   reference: 'STOP-2026-0001',
   product: 'MARINE_STOP',
   type: 'NEW',
@@ -226,6 +244,31 @@ describe('Engineering, Marine and Miscellaneous Data Sheet', { timeout: 20_000 }
     expect(body.conditions.at(-1)).toMatchObject({ group: null, label: 'Strikes Clause (Cargo)' });
   });
 
+  it('ticks a renewal’s conditions as existing and proposed, and saves what the RFQ prints', async () => {
+    const sent = serve();
+    const user = renderWithQuery(
+      <SpecialtyDataSheetEditor record={record({ type: 'RENEWAL' })} canEdit />,
+    );
+    await user.click(await screen.findByRole('checkbox', { name: 'Line 2: existing' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Warranties on the RFQ' }));
+    await user.click(screen.getByRole('button', { name: 'Save Data Sheet' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      conditions: [
+        { id: 'k1', existing: true, proposed: true },
+        { id: 'k2', existing: false, proposed: true },
+      ],
+      print: { warranties: true },
+    });
+  });
+
+  it('asks a new case only for what is proposed', async () => {
+    serve();
+    renderWithQuery(<SpecialtyDataSheetEditor record={record()} canEdit />);
+    expect(await screen.findByRole('checkbox', { name: 'Line 1: proposed' })).toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'Line 1: existing' })).toBeNull();
+  });
+
   it('will not save without the dates, as on Property', async () => {
     serve();
     const user = renderWithQuery(<SpecialtyDataSheetEditor record={record()} canEdit />);
@@ -292,6 +335,42 @@ describe(
       expect(screen.getAllByText('Lowest')).toHaveLength(1);
     });
 
+    it('leaves the lowest unmarked when the case says so', () => {
+      renderWithQuery(
+        <SpecialtyQcrPanel
+          record={{ ...quoted(), print: { ...DEFAULT_PRINT_OPTIONS, lowestPremium: false } }}
+          canEdit
+        />,
+      );
+      expect(screen.queryByText('Lowest')).toBeNull();
+    });
+
+    it('compares in the order sum insured, premium, excess, coverages, warranties', () => {
+      renderWithQuery(
+        <SpecialtyQcrPanel
+          record={{
+            ...quoted(),
+            type: 'RENEWAL',
+            covers: [
+              { id: 'v1', group: null, label: 'War cover', existing: 'No', proposed: 'Yes' },
+            ],
+          }}
+          canEdit
+        />,
+      );
+      const text = document.body.textContent;
+      const at = [
+        'Domestic Sales',
+        'Cheque / payment in favour of',
+        'Deductible / Excess',
+        'War cover',
+        'Warranted clean lorry receipt',
+      ].map((label) => text.indexOf(label));
+      expect(at).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(screen.getByRole('cell', { name: 'Yes' })).toHaveClass('bg-warning-soft');
+    });
+
     it('starts the placement from the recommended insurer: no client approval step', async () => {
       const sent = serve(quoted());
       const user = renderWithQuery(<SpecialtyPlacementPanel record={quoted()} canEdit />);
@@ -313,3 +392,51 @@ describe(
     });
   },
 );
+
+describe('Engineering, Marine and Miscellaneous case', { timeout: 20_000 }, () => {
+  const open = (saved: SpecialtyCase) => {
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('specialty/templates/')) return Promise.resolve(json(template));
+      if (url.endsWith('/data-sheet/versions')) {
+        return Promise.resolve(
+          json({
+            current: 2,
+            items: [{ version: 1, replacedAt: '2026-12-20T05:00:00.000Z', replacedBy: 'Asha Rao' }],
+          }),
+        );
+      }
+      return Promise.resolve(json(saved));
+    });
+    return renderWithQuery(<SpecialtyCaseView id={ID} />);
+  };
+
+  it('keeps the Data Sheet open once the RFQ is out, with its earlier versions', async () => {
+    const user = open(
+      record({
+        dataSheetVersion: 2,
+        rfqInsurers: [
+          { insurerId: ALPHA, insurerName: 'Alpha General, Pune', sentOn: '2026-12-18' },
+        ],
+      }),
+    );
+    await user.click(await screen.findByRole('tab', { name: /^Data Sheet v2/ }));
+    expect(
+      screen.getByText('The RFQ has gone out with version 2 of the Data Sheet'),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Save Data Sheet' })).toBeInTheDocument();
+    await user.click(screen.getByText(/Data Sheet version 2/));
+    expect(await screen.findByRole('button', { name: 'Download version 1' })).toBeInTheDocument();
+  });
+
+  it('goes on to the quotes with no sent date recorded', async () => {
+    const user = open(
+      record({
+        rfqInsurers: [{ insurerId: ALPHA, insurerName: 'Alpha General, Pune', sentOn: null }],
+      }),
+    );
+    await user.click(await screen.findByRole('tab', { name: /RFQ/ }));
+    await user.click(screen.getByRole('button', { name: 'Open Quotes' }));
+    expect(screen.getByLabelText('Alpha General, Pune: Option 1 policy rate')).toBeInTheDocument();
+  });
+});

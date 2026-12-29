@@ -21,7 +21,9 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api-client';
+import { CHANGED_CLASS, differs } from '@/lib/differs';
 import { liabilityKeys } from '@/lib/liability/api';
+import { cn } from '@/lib/utils';
 import {
   LiabilityCaseSchema,
   formatIndianNumber,
@@ -79,6 +81,8 @@ export function LiabilityQcrPanel({
     { heading: 'Exclusions and warranties', rows: record.exclusions },
   ].filter((block) => block.rows.length > 0);
   const columns = record.quotes.length + 1;
+  // The Existing column is a renewal's or roll over's only.
+  const withExisting = record.type !== 'NEW';
 
   return (
     <Card>
@@ -144,7 +148,8 @@ export function LiabilityQcrPanel({
                                     <span className="grid justify-items-end">
                                       <span>
                                         {rupees(figures.totalPremium)}
-                                        {lowest === quote.insurerId ? (
+                                        {record.print.lowestPremium &&
+                                        lowest === quote.insurerId ? (
                                           <Badge variant="success" className="ml-1">
                                             Lowest
                                           </Badge>
@@ -190,6 +195,7 @@ export function LiabilityQcrPanel({
                     <TableHeader>
                       <TableRow>
                         <TableHead className="min-w-64">Line</TableHead>
+                        {withExisting ? <TableHead className="min-w-32">Existing</TableHead> : null}
                         <TableHead className="min-w-32">Proposed</TableHead>
                         {record.quotes.map((quote) => (
                           <TableHead key={quote.insurerId} className="min-w-40">
@@ -203,7 +209,7 @@ export function LiabilityQcrPanel({
                         <Fragment key={block.heading}>
                           <TableRow className="bg-muted/50 hover:bg-muted/50">
                             <TableCell
-                              colSpan={columns + 1}
+                              colSpan={columns + (withExisting ? 2 : 1)}
                               className="text-xs font-semibold text-primary"
                             >
                               {block.heading}
@@ -217,7 +223,16 @@ export function LiabilityQcrPanel({
                                 ) : null}
                                 {row.label}
                               </TableCell>
-                              <TableCell>{row.proposed ?? '—'}</TableCell>
+                              {withExisting ? <TableCell>{row.existing ?? '—'}</TableCell> : null}
+                              <TableCell
+                                className={cn(
+                                  withExisting &&
+                                    differs(row.existing, row.proposed) &&
+                                    CHANGED_CLASS,
+                                )}
+                              >
+                                {row.proposed ?? '—'}
+                              </TableCell>
                               {record.quotes.map((quote) => (
                                 <TableCell key={quote.insurerId}>
                                   {quote.responses[row.id] ?? (

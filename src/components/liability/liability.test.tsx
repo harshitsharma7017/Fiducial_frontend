@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/components/proposals/rfq/rfq-fixtures.test-utils';
 import {
+  DEFAULT_PRINT_OPTIONS,
   legacyPermissionsOf,
   type LegacyRole as Role,
   type LiabilityCase,
@@ -66,6 +67,8 @@ const template: LiabilityTemplate = {
 
 const record = (overrides: Partial<LiabilityCase> = {}): LiabilityCase => ({
   id: ID,
+  print: DEFAULT_PRINT_OPTIONS,
+  dataSheetVersion: 1,
   reference: 'CGL-2026-0001',
   product: 'CGL',
   type: 'NEW',

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { DataSheetVersions, RevisionNotice } from '@/components/data-sheet/data-sheet-versions';
 import { DemoModeGate } from '@/components/demo-mode-gate';
 import { ErrorState, LoadingState } from '@/components/states';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -47,9 +48,13 @@ const STAGE_TAB: Record<WcStage, Tab> = {
   PLACED: 'placement',
 };
 
+/** The RFQ, at this version of the Data Sheet, has gone to an insurer. */
+const isSent = (record: Pick<WcCase, 'rfqInsurers'>) =>
+  record.rfqInsurers.some((item) => item.sentOn !== null);
+
 /** The tab where the case's work goes on next. */
 function nextTab(record: WcCase): Tab {
-  if (record.stage === 'RFQ' && record.locked) return 'quotes';
+  if (record.stage === 'RFQ' && isSent(record)) return 'quotes';
   return STAGE_TAB[record.stage];
 }
 
@@ -150,6 +155,9 @@ function Workspace({ record }: { record: WcCase }) {
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
                 ) : null}
                 {item.label}
+                {item.value === 'data-sheet' && record.dataSheetVersion > 1
+                  ? ` v${record.dataSheetVersion}`
+                  : ''}
                 {isDone ? <span className="sr-only">, done</span> : null}
                 {isNext ? <span className="sr-only">, next step</span> : null}
                 {item.value === 'data-sheet' && !record.locked && record.missing.length > 0 ? (
@@ -173,7 +181,7 @@ function Workspace({ record }: { record: WcCase }) {
               <Lock aria-hidden="true" />
               <AlertTitle>The Data Sheet is locked</AlertTitle>
               <AlertDescription>
-                The RFQ has been sent to insurers, so the figures they quoted on stay as they are.
+                The policy is placed, so the Data Sheet it was placed on stays as it is.
               </AlertDescription>
             </Alert>
           ) : record.missing.length > 0 ? (
@@ -182,7 +190,21 @@ function Workspace({ record }: { record: WcCase }) {
               <AlertDescription>{record.missing.join('; ')}.</AlertDescription>
             </Alert>
           ) : null}
+          {!record.locked && canEdit && isSent(record) ? (
+            <RevisionNotice version={record.dataSheetVersion} />
+          ) : null}
           <WcDocumentButtons record={record} kind="data-sheet" />
+          <DataSheetVersions
+            path={`wc/cases/${record.id}/data-sheet/versions`}
+            current={record.dataSheetVersion}
+            downloads={(version) =>
+              (['pdf', 'xlsx'] as const).map((format) => ({
+                label: format === 'pdf' ? 'PDF' : 'Excel',
+                path: `wc/cases/${record.id}/documents/data-sheet?format=${format}&version=${version}`,
+                fallbackName: `${record.reference}-data-sheet-v${version}.${format}`,
+              }))
+            }
+          />
           <DataSheetEditor
             key={`sheet-${key}`}
             record={record}
@@ -190,7 +212,12 @@ function Workspace({ record }: { record: WcCase }) {
           />
         </TabsContent>
         <TabsContent value="rfq" className="min-w-0">
-          <WcRfqPanel key={`rfq-${key}`} record={record} canEdit={canEdit} />
+          <WcRfqPanel
+            key={`rfq-${key}`}
+            record={record}
+            canEdit={canEdit}
+            onContinue={() => setTab('quotes')}
+          />
         </TabsContent>
         <TabsContent value="quotes" className="min-w-0">
           <QuotesEditor key={`quotes-${key}`} record={record} canEdit={canEdit} />

@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { PrintOptionsCard } from '@/components/data-sheet/print-options';
 import { errorMessage } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ import {
   formatIndianNumber,
   type WcCase,
   type WcExpiringPolicy,
+  type PrintOptions,
 } from '@/shared';
 import { TextList } from './text-list';
 
@@ -43,6 +45,7 @@ interface CategoryDraft {
 type ExpiringDraft = Record<keyof WcExpiringPolicy, string>;
 
 interface Draft {
+  print: PrintOptions;
   policyPeriod: string;
   natureOfBusiness: string;
   workingHeight: string;
@@ -68,6 +71,7 @@ const EXPIRING_FIELDS: { key: keyof WcExpiringPolicy; label: string; numeric?: b
 ];
 
 const draftOf = (record: WcCase): Draft => ({
+  print: record.print,
   policyPeriod: record.policyPeriod,
   natureOfBusiness: record.natureOfBusiness ?? '',
   workingHeight: record.workingHeight ?? '',
@@ -97,6 +101,7 @@ const blank = (value: string) => (value.trim() ? value.trim() : null);
 function inputOf(draft: Draft) {
   const expiring = draft.expiring;
   return {
+    print: draft.print,
     policyPeriod: draft.policyPeriod.trim(),
     natureOfBusiness: blank(draft.natureOfBusiness),
     workingHeight: blank(draft.workingHeight),
@@ -476,6 +481,12 @@ export function DataSheetEditor({ record, canEdit }: { record: WcCase; canEdit: 
           </CardContent>
         </Card>
       ) : null}
+
+      <PrintOptionsCard
+        value={draft.print}
+        onChange={(print) => update({ print })}
+        disabled={disabled}
+      />
 
       {canEdit ? (
         <div className="grid gap-2">

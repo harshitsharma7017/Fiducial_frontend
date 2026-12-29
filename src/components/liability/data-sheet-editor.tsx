@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState, type ComponentProps, type ReactNode } from 'react';
+import { PrintOptionsCard } from '@/components/data-sheet/print-options';
 import { ErrorState, errorMessage } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ import {
   type LiabilityLift,
   type LiabilityTemplate,
   type LiabilityTerm,
+  type PrintOptions,
 } from '@/shared';
 import { Questionnaire } from './questionnaire';
 import { TermsEditor, type TermDraft, type TermSuggestion } from './terms-editor';
@@ -41,6 +43,7 @@ type LiftDraft = Record<keyof LiabilityLift, string>;
 type ExistingDraft = Record<keyof LiabilityExistingPolicy, string>;
 
 interface Draft {
+  print: PrintOptions;
   dueDate: string;
   policyStart: string;
   policyEnd: string;
@@ -91,6 +94,7 @@ const termDraft = (row: LiabilityTerm): TermDraft => ({
 });
 
 const draftOf = (record: LiabilityCase): Draft => ({
+  print: record.print,
   dueDate: record.dueDate,
   policyStart: record.policyStart,
   policyEnd: record.policyEnd,
@@ -138,6 +142,7 @@ const terms = (rows: readonly TermDraft[]) =>
 function inputOf(draft: Draft) {
   const existing = draft.existing;
   return {
+    print: draft.print,
     dueDate: draft.dueDate,
     policyStart: draft.policyStart,
     policyEnd: draft.policyEnd,
@@ -690,6 +695,12 @@ function Editor({
           </CardContent>
         </Card>
       ) : null}
+
+      <PrintOptionsCard
+        value={draft.print}
+        onChange={(print) => update({ print })}
+        disabled={disabled}
+      />
 
       {canEdit ? (
         <div className="sticky bottom-0 z-10 grid gap-2 border-t bg-background/95 py-3 backdrop-blur">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorState, errorMessage } from '@/components/states';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -28,7 +28,15 @@ interface Row {
  * The insurers the RFQ goes to: download the RFQ, send it to each insurer and record the day it
  * was sent. Insurers sent the RFQ are offered first on the Quotes tab.
  */
-export function WcRfqPanel({ record, canEdit }: { record: WcCase; canEdit: boolean }) {
+export function WcRfqPanel({
+  record,
+  canEdit,
+  onContinue,
+}: {
+  record: WcCase;
+  canEdit: boolean;
+  onContinue?: () => void;
+}) {
   const queryClient = useQueryClient();
   const insurers = useQuery({
     queryKey: ['insurers', 'list', 'active', 'wc'],
@@ -68,7 +76,9 @@ export function WcRfqPanel({ record, canEdit }: { record: WcCase; canEdit: boole
         <CardTitle>Insurers and RFQ</CardTitle>
         <CardDescription>
           Download the RFQ, send it to each insurer and record the day it went. The RFQ has the
-          coverage options for the insurers to quote, without any premium.
+          coverage options for the insurers to quote, without any premium. A change to the Data
+          Sheet after that makes its next version: the RFQ is then sent again and the dates recorded
+          anew.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -209,6 +219,17 @@ export function WcRfqPanel({ record, canEdit }: { record: WcCase; canEdit: boole
                 Save RFQ insurers
               </Button>
             </div>
+          </div>
+        ) : null}
+        {onContinue && record.rfqInsurers.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+            <Button type="button" variant="outline" onClick={onContinue}>
+              <ArrowRight aria-hidden="true" />
+              Open Quotes
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Quotes can be entered whether or not a sent date is recorded.
+            </span>
           </div>
         ) : null}
       </CardContent>

@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { CircleCheck, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { DataSheetVersions, RevisionNotice } from '@/components/data-sheet/data-sheet-versions';
 import { DemoModeGate } from '@/components/demo-mode-gate';
 import { LiabilityDataSheetEditor } from '@/components/liability/data-sheet-editor';
 import {
@@ -55,9 +56,13 @@ const STAGE_TAB: Record<LiabilityStage, Tab> = {
   PLACED: 'placement',
 };
 
+/** The RFQ, at this version of the Data Sheet, has gone to an insurer. */
+const isSent = (record: Pick<LiabilityCase, 'rfqInsurers'>) =>
+  record.rfqInsurers.some((item) => item.sentOn !== null);
+
 /** The tab where the case's work goes on next. */
 function nextTab(record: LiabilityCase): Tab {
-  if (record.stage === 'RFQ' && record.locked) return 'quotes';
+  if (record.stage === 'RFQ' && isSent(record)) return 'quotes';
   return STAGE_TAB[record.stage];
 }
 
@@ -170,6 +175,9 @@ function Workspace({ record }: { record: LiabilityCase }) {
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
                 ) : null}
                 {item.label}
+                {item.value === 'data-sheet' && record.dataSheetVersion > 1
+                  ? ` v${record.dataSheetVersion}`
+                  : ''}
                 {isDone ? <span className="sr-only">, done</span> : null}
                 {isNext ? <span className="sr-only">, next step</span> : null}
                 {item.value === 'data-sheet' && !record.locked && record.missing.length > 0 ? (
@@ -193,8 +201,7 @@ function Workspace({ record }: { record: LiabilityCase }) {
               <Lock aria-hidden="true" />
               <AlertTitle>The Data Sheet is locked</AlertTitle>
               <AlertDescription>
-                The RFQ has been sent to insurers, so what they quoted on stays as it is. Clear the
-                sent dates on the Insurers and RFQ tab to change it.
+                The policy is placed, so the Data Sheet it was placed on stays as it is.
               </AlertDescription>
             </Alert>
           ) : record.missing.length > 0 ? (
@@ -203,7 +210,21 @@ function Workspace({ record }: { record: LiabilityCase }) {
               <AlertDescription>{record.missing.join('; ')}.</AlertDescription>
             </Alert>
           ) : null}
+          {!record.locked && canEdit && isSent(record) ? (
+            <RevisionNotice version={record.dataSheetVersion} />
+          ) : null}
           <LiabilityDocumentButtons record={record} kind="data-sheet" />
+          <DataSheetVersions
+            path={`liability/cases/${record.id}/data-sheet/versions`}
+            current={record.dataSheetVersion}
+            downloads={(version) =>
+              (['pdf', 'xlsx'] as const).map((format) => ({
+                label: format === 'pdf' ? 'PDF' : 'Excel',
+                path: `liability/cases/${record.id}/documents/data-sheet?format=${format}&version=${version}`,
+                fallbackName: `${record.reference}-data-sheet-v${version}.${format}`,
+              }))
+            }
+          />
           <LiabilityDataSheetEditor
             key={`sheet-${key}`}
             record={record}
@@ -211,7 +232,12 @@ function Workspace({ record }: { record: LiabilityCase }) {
           />
         </TabsContent>
         <TabsContent value="rfq" className="min-w-0">
-          <LiabilityRfqPanel key={`rfq-${key}`} record={record} canEdit={canEdit} />
+          <LiabilityRfqPanel
+            key={`rfq-${key}`}
+            record={record}
+            canEdit={canEdit}
+            onContinue={() => setTab('quotes')}
+          />
         </TabsContent>
         <TabsContent value="quotes" className="min-w-0">
           <LiabilityQuotesEditor key={`quotes-${key}`} record={record} canEdit={canEdit} />
